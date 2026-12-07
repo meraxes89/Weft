@@ -40,12 +40,11 @@ class TriadNativeJniTest {
         try {
             val weft = TriadNative.stewardWeft(steward, elemSize = 4, capacity = 16, align = 64)
             assertTrue(weft != 0L)
-            val wBuf = TriadNative.weftWriterBuffer(weft)
-            assertNotNull(wBuf)
-            wBuf!!.order(ByteOrder.LITTLE_ENDIAN)
-
             val outBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.LITTLE_ENDIAN)
             for (seq in 1..1_000) {
+                val wBuf = TriadNative.weftWriterBuffer(weft)
+                assertNotNull(wBuf)
+                wBuf!!.order(ByteOrder.LITTLE_ENDIAN)
                 wBuf.putInt(0, seq)
                 wBuf.putInt(4, seq * 17)
                 val rc = TriadNative.weftPublish(weft, null, 8, seq)
