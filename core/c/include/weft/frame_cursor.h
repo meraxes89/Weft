@@ -36,7 +36,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "weft.h"
+#include "weft/weft.h"
 
 /// One claim's freshness report (mirrors the TS FrameClaim minus the payload
 /// view — in C the payload view is the kernel's own weft_r_live_ptr()).

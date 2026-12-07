@@ -197,3 +197,6 @@ weft-website/site/node_modules/
 weft-website/site/.astro/
 weft-website/node_modules/
 
+
+# Modular C11 kernel build output
+core/c/build/

@@ -15,7 +15,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE  // for posix_memalign
 #endif
-#include "weft.h"
+#include "weft/weft.h"
 
 #include <stdlib.h>
 #include <stdio.h>

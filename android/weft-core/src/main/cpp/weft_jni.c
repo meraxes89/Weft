@@ -16,10 +16,10 @@
 #include <unistd.h>
 #include <sched.h>
 #include <sys/prctl.h>
-#include "weft.h"
-#include "fanout.h"
-#include "fanout_hp.h"
-#include "weft_hist.h"
+#include "weft/weft.h"
+#include "weft/fanout.h"
+#include "weft/fanout_hp.h"
+#include "weft/weft_hist.h"
 
 // Verify 128-byte ARM64 L2 spatial-prefetch isolation on core Triad fields.
 _Static_assert(offsetof(weft_t, w_work) - offsetof(weft_t, latest) >= 128,

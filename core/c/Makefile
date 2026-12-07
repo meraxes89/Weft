@@ -1,10 +1,35 @@
-CC       ?= gcc
-CFLAGS   ?= -O2 -std=c11 -Wall -Wextra -Werror -pthread -D_GNU_SOURCE
-ASAN_FLAGS = -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined
-TSAN_FLAGS = -O1 -g -fno-omit-frame-pointer -fsanitize=thread
+CC         ?= gcc
+CFLAGS     ?= -O2 -std=c11 -Wall -Wextra -Werror -pthread -D_GNU_SOURCE
+CPPFLAGS   ?= -Iinclude
+ASAN_FLAGS  = -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined
+TSAN_FLAGS  = -O1 -g -fno-omit-frame-pointer -fsanitize=thread
 
-CORE_SRCS = weft.c fanout.c fanout_hp.c frame_cursor.c fanout_simd.c
-CORE_HDRS = weft.h fanout.h fanout_hp.h frame_cursor.h fanout_simd.h weft_hist.h
+BUILD_DIR   = build
+OBJ_DIR     = $(BUILD_DIR)/obj
+BIN_DIR     = $(BUILD_DIR)/bin
+ASAN_OBJ    = $(BUILD_DIR)/asan/obj
+ASAN_BIN    = $(BUILD_DIR)/asan/bin
+TSAN_OBJ    = $(BUILD_DIR)/tsan/obj
+TSAN_BIN    = $(BUILD_DIR)/tsan/bin
+
+CORE_SRCS = \
+	src/triad/weft.c \
+	src/fanout/fanout.c \
+	src/fanout/fanout_hp.c \
+	src/fanout/frame_cursor.c \
+	src/fanout/fanout_simd.c
+
+CORE_HDRS = \
+	include/weft/weft.h \
+	include/weft/fanout.h \
+	include/weft/fanout_hp.h \
+	include/weft/frame_cursor.h \
+	include/weft/fanout_simd.h \
+	include/weft/weft_hist.h
+
+CORE_OBJS      = $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(CORE_SRCS))
+CORE_ASAN_OBJS = $(patsubst src/%.c,$(ASAN_OBJ)/%.o,$(CORE_SRCS))
+CORE_TSAN_OBJS = $(patsubst src/%.c,$(TSAN_OBJ)/%.o,$(CORE_SRCS))
 
 LITMUS_TESTS = \
 	L1-tear \
@@ -29,66 +54,118 @@ TSAN_LITMUS = L1-tear L4-freshness L6-ownership L7-revocation L16-rapid-reclaim
 
 all: build
 
-build: litmus_runner fanout_test fanout_hp_test fanout_simd_test weft_hist_test
+build: $(BIN_DIR)/litmus_runner $(BIN_DIR)/fanout_test $(BIN_DIR)/fanout_hp_test \
+       $(BIN_DIR)/fanout_simd_test $(BIN_DIR)/weft_hist_test
 
-weft_bench: weft.c weft.h weft_bench.c
-	$(CC) $(CFLAGS) -o $@ weft.c weft_bench.c
+# --- Object compilation ---
 
-bench: weft_bench
-	./weft_bench
+$(OBJ_DIR)/%.o: src/%.c $(CORE_HDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-litmus_runner: $(CORE_SRCS) $(CORE_HDRS) litmus_runner.c
-	$(CC) $(CFLAGS) -o $@ $(CORE_SRCS) litmus_runner.c
+$(ASAN_OBJ)/%.o: src/%.c $(CORE_HDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -c $< -o $@
 
-fanout_test: $(CORE_SRCS) $(CORE_HDRS) fanout_test.c
-	$(CC) $(CFLAGS) -o $@ $(CORE_SRCS) fanout_test.c
+$(TSAN_OBJ)/%.o: src/%.c $(CORE_HDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) -c $< -o $@
 
-fanout_hp_test: $(CORE_SRCS) $(CORE_HDRS) fanout_hp_test.c
-	$(CC) $(CFLAGS) -o $@ $(CORE_SRCS) fanout_hp_test.c
+# --- Release binaries ---
 
-weft_hist_test: $(CORE_HDRS) weft_hist_test.c
-	$(CC) $(CFLAGS) -o $@ weft_hist_test.c
+$(BIN_DIR)/weft_bench: $(OBJ_DIR)/triad/weft.o bench/weft_bench.c $(CORE_HDRS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(OBJ_DIR)/triad/weft.o bench/weft_bench.c
 
-fanout_simd_test: $(CORE_SRCS) $(CORE_HDRS) fanout_simd_test.c
-	$(CC) $(CFLAGS) -o $@ $(CORE_SRCS) fanout_simd_test.c
+$(BIN_DIR)/litmus_runner: $(CORE_OBJS) tests/litmus_runner.c $(CORE_HDRS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(CORE_OBJS) tests/litmus_runner.c
+
+$(BIN_DIR)/fanout_test: $(CORE_OBJS) tests/fanout_test.c $(CORE_HDRS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(CORE_OBJS) tests/fanout_test.c
+
+$(BIN_DIR)/fanout_hp_test: $(CORE_OBJS) tests/fanout_hp_test.c $(CORE_HDRS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(CORE_OBJS) tests/fanout_hp_test.c
+
+$(BIN_DIR)/fanout_simd_test: $(CORE_OBJS) tests/fanout_simd_test.c $(CORE_HDRS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(CORE_OBJS) tests/fanout_simd_test.c
+
+$(BIN_DIR)/weft_hist_test: tests/weft_hist_test.c $(CORE_HDRS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ tests/weft_hist_test.c
+
+# --- ASan/UBSan binaries ---
+
+$(ASAN_BIN)/litmus_runner: $(CORE_ASAN_OBJS) tests/litmus_runner.c $(CORE_HDRS)
+	@mkdir -p $(ASAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -o $@ $(CORE_ASAN_OBJS) tests/litmus_runner.c
+
+$(ASAN_BIN)/fanout_test: $(CORE_ASAN_OBJS) tests/fanout_test.c $(CORE_HDRS)
+	@mkdir -p $(ASAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -o $@ $(CORE_ASAN_OBJS) tests/fanout_test.c
+
+$(ASAN_BIN)/fanout_hp_test: $(CORE_ASAN_OBJS) tests/fanout_hp_test.c $(CORE_HDRS)
+	@mkdir -p $(ASAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -o $@ $(CORE_ASAN_OBJS) tests/fanout_hp_test.c
+
+$(ASAN_BIN)/fanout_simd_test: $(CORE_ASAN_OBJS) tests/fanout_simd_test.c $(CORE_HDRS)
+	@mkdir -p $(ASAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -o $@ $(CORE_ASAN_OBJS) tests/fanout_simd_test.c
+
+$(ASAN_BIN)/weft_hist_test: tests/weft_hist_test.c $(CORE_HDRS)
+	@mkdir -p $(ASAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASAN_FLAGS) -o $@ tests/weft_hist_test.c
+
+# --- TSan binaries ---
+
+$(TSAN_BIN)/litmus_runner: $(CORE_TSAN_OBJS) tests/litmus_runner.c $(CORE_HDRS)
+	@mkdir -p $(TSAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) -o $@ $(CORE_TSAN_OBJS) tests/litmus_runner.c
+
+$(TSAN_BIN)/fanout_test: $(CORE_TSAN_OBJS) tests/fanout_test.c $(CORE_HDRS)
+	@mkdir -p $(TSAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) -o $@ $(CORE_TSAN_OBJS) tests/fanout_test.c
+
+$(TSAN_BIN)/fanout_hp_test: $(CORE_TSAN_OBJS) tests/fanout_hp_test.c $(CORE_HDRS)
+	@mkdir -p $(TSAN_BIN)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) -o $@ $(CORE_TSAN_OBJS) tests/fanout_hp_test.c
+
+# --- Targets ---
+
+bench: $(BIN_DIR)/weft_bench
+	./$(BIN_DIR)/weft_bench
 
 test: build
-	./fanout_test
-	./fanout_hp_test
-	./fanout_simd_test
-	./weft_hist_test
+	./$(BIN_DIR)/fanout_test
+	./$(BIN_DIR)/fanout_hp_test
+	./$(BIN_DIR)/fanout_simd_test
+	./$(BIN_DIR)/weft_hist_test
 	@for t in $(LITMUS_TESTS); do \
 		echo "=== $$t ==="; \
-		./litmus_runner $$t || exit 1; \
+		./$(BIN_DIR)/litmus_runner $$t || exit 1; \
 	done
 
-test-asan: $(CORE_SRCS) $(CORE_HDRS) litmus_runner.c fanout_test.c fanout_hp_test.c fanout_simd_test.c weft_hist_test.c
-	$(CC) $(CFLAGS) $(ASAN_FLAGS) -o fanout_test_asan $(CORE_SRCS) fanout_test.c
-	$(CC) $(CFLAGS) $(ASAN_FLAGS) -o fanout_hp_test_asan $(CORE_SRCS) fanout_hp_test.c
-	$(CC) $(CFLAGS) $(ASAN_FLAGS) -o fanout_simd_test_asan $(CORE_SRCS) fanout_simd_test.c
-	$(CC) $(CFLAGS) $(ASAN_FLAGS) -o weft_hist_test_asan weft_hist_test.c
-	$(CC) $(CFLAGS) $(ASAN_FLAGS) -o litmus_runner_asan $(CORE_SRCS) litmus_runner.c
-	./fanout_test_asan
-	./fanout_hp_test_asan
-	./fanout_simd_test_asan
-	./weft_hist_test_asan
+test-asan: $(ASAN_BIN)/fanout_test $(ASAN_BIN)/fanout_hp_test $(ASAN_BIN)/fanout_simd_test \
+           $(ASAN_BIN)/weft_hist_test $(ASAN_BIN)/litmus_runner
+	./$(ASAN_BIN)/fanout_test
+	./$(ASAN_BIN)/fanout_hp_test
+	./$(ASAN_BIN)/fanout_simd_test
+	./$(ASAN_BIN)/weft_hist_test
 	@for t in $(TSAN_LITMUS) L8-envelope L12-canary-corruption L13-claim-retry; do \
 		echo "=== ASan/UBSan $$t ==="; \
-		./litmus_runner_asan $$t || exit 1; \
+		./$(ASAN_BIN)/litmus_runner $$t || exit 1; \
 	done
 
-test-tsan: $(CORE_SRCS) $(CORE_HDRS) litmus_runner.c fanout_test.c fanout_hp_test.c
-	$(CC) $(CFLAGS) $(TSAN_FLAGS) -o fanout_test_tsan $(CORE_SRCS) fanout_test.c
-	$(CC) $(CFLAGS) $(TSAN_FLAGS) -o fanout_hp_test_tsan $(CORE_SRCS) fanout_hp_test.c
-	$(CC) $(CFLAGS) $(TSAN_FLAGS) -o litmus_runner_tsan $(CORE_SRCS) litmus_runner.c
-	./fanout_test_tsan
-	./fanout_hp_test_tsan
+test-tsan: $(TSAN_BIN)/fanout_test $(TSAN_BIN)/fanout_hp_test $(TSAN_BIN)/litmus_runner
+	./$(TSAN_BIN)/fanout_test
+	./$(TSAN_BIN)/fanout_hp_test
 	@for t in $(TSAN_LITMUS); do \
 		echo "=== TSan $$t ==="; \
-		./litmus_runner_tsan $$t || exit 1; \
+		./$(TSAN_BIN)/litmus_runner $$t || exit 1; \
 	done
 
 clean:
-	rm -f litmus_runner fanout_test fanout_hp_test fanout_simd_test weft_hist_test weft_bench \
-	      litmus_runner_asan fanout_test_asan fanout_hp_test_asan fanout_simd_test_asan weft_hist_test_asan \
-	      litmus_runner_tsan fanout_test_tsan fanout_hp_test_tsan
+	rm -rf $(BUILD_DIR)

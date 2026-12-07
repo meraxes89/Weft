@@ -6,20 +6,20 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/include
 )
 
 add_library(weft_core SHARED
     weft_jni.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/weft.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/src/triad/weft.c
     # RFC 0004 fan-out ring (driver layer — the JNI fanout* surface in
     # weft_jni.c binds it; byte-compatible with core/ts/fanout.ts).
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/fanout.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/src/fanout/fanout.c
     # Wait-free per-reader hazard-pin fan-out ring (Experiment 2 / ADR-0002).
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/fanout_hp.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/src/fanout/fanout_hp.c
     # Issue #17-1: the claim seam's SIMD copy dispatcher (runtime
     # probe: NEON on aarch64, scalar elsewhere — no NDK flags needed).
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/fanout_simd.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../core/c/src/fanout/fanout_simd.c
 )
 
 if(ANDROID_ABI STREQUAL "arm64-v8a")

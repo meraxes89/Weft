@@ -13,7 +13,7 @@
 // loadu/storeu because slot cursors are geometry-shifted (16 + 8M + k*pb),
 // not vector-aligned by contract.
 
-#include "fanout_simd.h"
+#include "weft/fanout_simd.h"
 
 #include <stdbool.h>
 #include <string.h>

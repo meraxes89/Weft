@@ -1,7 +1,7 @@
 // fanout_hp_test.c — Regression & stress tests for Wait-Free Hazard-Pin Fanout
 
-#include "fanout_hp.h"
-#include "weft_hist.h"
+#include "weft/fanout_hp.h"
+#include "weft/weft_hist.h"
 
 #include <assert.h>
 #include <pthread.h>

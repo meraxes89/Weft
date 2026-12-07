@@ -63,7 +63,8 @@ jobs:
           TAG="${{ inputs.tag || github.ref_name }}"
           mkdir -p dist
           tar -czf "dist/weft-c11-kernel-${TAG}.tar.gz" \
-            core/c/*.h core/c/*.c core/c/Makefile LICENSE README.md
+            core/c/include core/c/src core/c/tests core/c/bench core/c/Makefile \
+            LICENSE README.md
 
           cd android
           chmod +x gradlew

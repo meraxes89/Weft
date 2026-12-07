@@ -25,9 +25,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "fanout.h"
-#include "frame_cursor.h"
-#include "weft.h"
+#include "weft/fanout.h"
+#include "weft/frame_cursor.h"
+#include "weft/weft.h"
 
 static int g_failures = 0;
 

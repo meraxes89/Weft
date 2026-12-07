@@ -1,6 +1,6 @@
 // fanout_hp.c — Wait-Free Writer / Per-Reader Hazard-Pin Fan-Out Ring
 
-#include "fanout_hp.h"
+#include "weft/fanout_hp.h"
 
 #include <stdlib.h>
 #include <string.h>
