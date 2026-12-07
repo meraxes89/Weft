@@ -17,6 +17,7 @@ its type.
 | **Playbook** | How do I build, test, or operate X? | [playbooks/](playbooks/) | Updated when the workflow changes |
 
 Root `README.md` is navigational; subsystem truth lives in `systems/` and `adr/`.
+Real-device experiment reports live in [WeftBenchmark/](WeftBenchmark/EXPERIMENT-001-v2336-ab-profiling.md).
 
 ## Which document do I update?
 
