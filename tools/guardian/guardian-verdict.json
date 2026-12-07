@@ -1,8 +1,0 @@
-{
-  "watch": "wire",
-  "status": "PASS",
-  "findings": [
-    "observed layout matches manifest (52 fields)"
-  ],
-  "fields_checked": 52
-}

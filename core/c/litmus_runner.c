@@ -14,7 +14,9 @@
 // Output: exactly ONE JSON line on stdout (the LAST line); all diagnostics to stderr.
 // Exit: 0 pass · 1 fail · 2 usage/contract error.
 
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE  // for nanosleep, posix_memalign
+#endif
 #include "weft.h"
 #include "fanout.h"
 

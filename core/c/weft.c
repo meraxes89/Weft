@@ -12,7 +12,9 @@
 //
 // No memory_order_seq_cst anywhere. No second atomic on the ownership path.
 
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE  // for posix_memalign
+#endif
 #include "weft.h"
 
 #include <stdlib.h>
