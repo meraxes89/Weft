@@ -59,6 +59,7 @@ echo ""
 for mode in "${MODES[@]}"; do
   for run_idx in $(seq 1 "$RUNS"); do
     adb logcat -c >/dev/null 2>&1 || true
+    adb shell rm -f "/sdcard/Android/data/$PKG/files/last_result.json" >/dev/null 2>&1 || true
     adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 
     adb shell am start -W -S -n "$ACT" \
@@ -81,7 +82,19 @@ for mode in "${MODES[@]}"; do
 
     RAW_GFX=$(adb shell dumpsys gfxinfo "$PKG" || true)
     GFX=$(printf "%s\n" "$RAW_GFX" | grep -E "Total frames rendered:|Janky frames:|50th percentile:|90th percentile:|95th percentile:|99th percentile:" | tr '\n' ' ' || true)
-    RESULT_LINE=$(adb logcat -d -s WeftBench:I | grep "RESULT " | tail -n 1 || true)
+    RESULT_LINE=""
+    for _ in $(seq 1 15); do
+      FILE_JSON=$(adb shell cat "/sdcard/Android/data/$PKG/files/last_result.json" 2>/dev/null || true)
+      if [[ -n "$FILE_JSON" && "$FILE_JSON" == \{*\} ]]; then
+        RESULT_LINE="RESULT $FILE_JSON"
+        break
+      fi
+      RESULT_LINE=$(adb logcat -d -s WeftBench:I | grep "RESULT " | tail -n 1 || true)
+      if [[ -n "$RESULT_LINE" ]]; then
+        break
+      fi
+      sleep 0.2
+    done
 
     echo "--- MODE: $mode (run $run_idx/$RUNS) ---"
     echo "hud:    ${HUD:-unavailable}"

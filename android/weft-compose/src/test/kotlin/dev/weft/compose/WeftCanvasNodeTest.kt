@@ -43,4 +43,14 @@ class WeftCanvasNodeTest {
         node.updateParams(r2, ring) { _, _, _, _, _ -> }
         assertTrue(r1.releasedSlots.isEmpty())
     }
+
+    @Test
+    fun `updateParams with same reader keeps active state intact`() {
+        val r1 = FakeSlotReader()
+        val ring = FreshnessRing()
+        val node = WeftCanvasNode(r1, ring) { _, _, _, _, _ -> }
+
+        node.updateParams(r1, ring) { _, _, _, _, _ -> }
+        assertTrue(r1.releasedSlots.isEmpty())
+    }
 }

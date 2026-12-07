@@ -127,6 +127,13 @@ class BenchSession(
     val prodToClaimHist = WeftNativeHist()
     val prodToLatchHist = WeftNativeHist()
     val frameTimeHist = WeftNativeHist()
+    val animDurHist = WeftNativeHist()
+    val drawDurHist = WeftNativeHist()
+    val syncDurHist = WeftNativeHist()
+    val gpuCmdDurHist = WeftNativeHist()
+    @Volatile var activeDisplayModeId: Int = -1
+    @Volatile var activeDisplayHz: Float = 0f
+    @Volatile var resultFile: java.io.File? = null
     private val frameMatchOut = LongArray(2)
     private var rssStartBytes = -1L
     private var kernelMicroBench = LongArray(6)
@@ -315,8 +322,8 @@ class BenchSession(
                 ) {
                     snapshotRuntimeStats()
                     kernelMicroBench = WeftNativeSys.runKernelMicroBench(payloadBytes, 4096)
-                    counters.done.set(true)
                     emitSummary()
+                    counters.done.set(true)
                     running.set(false)
                     break
                 }
@@ -345,9 +352,20 @@ class BenchSession(
         }
     }
 
-    fun onFrameMetrics(vsyncTs: Long, totalDurNs: Long) {
+    fun onFrameMetrics(
+        vsyncTs: Long,
+        totalDurNs: Long,
+        animDurNs: Long = -1L,
+        drawDurNs: Long = -1L,
+        syncDurNs: Long = -1L,
+        gpuCmdDurNs: Long = -1L
+    ) {
         if (counters.done.get()) return
         frameTimeHist.recordNs(totalDurNs)
+        if (animDurNs >= 0L) animDurHist.recordNs(animDurNs)
+        if (drawDurNs >= 0L) drawDurHist.recordNs(drawDurNs)
+        if (syncDurNs >= 0L) syncDurHist.recordNs(syncDurNs)
+        if (gpuCmdDurNs >= 0L) gpuCmdDurHist.recordNs(gpuCmdDurNs)
         if (freshnessRing.matchRecent(vsyncTs, frameMatchOut)) {
             val prodTs = frameMatchOut[0]
             val claimMono = frameMatchOut[1]
@@ -398,12 +416,28 @@ class BenchSession(
             append("\"fm_p50_ns\":${frameTimeHist.percentileNs(50.0)},")
             append("\"fm_p99_ns\":${frameTimeHist.percentileNs(99.0)},")
             append("\"fm_p999_ns\":${frameTimeHist.percentileNs(99.9)},")
+            append("\"fm_anim_p50_ns\":${animDurHist.percentileNs(50.0)},")
+            append("\"fm_anim_p99_ns\":${animDurHist.percentileNs(99.0)},")
+            append("\"fm_draw_p50_ns\":${drawDurHist.percentileNs(50.0)},")
+            append("\"fm_draw_p99_ns\":${drawDurHist.percentileNs(99.0)},")
+            append("\"fm_sync_p99_ns\":${syncDurHist.percentileNs(99.0)},")
+            append("\"fm_gpu_cmd_p50_ns\":${gpuCmdDurHist.percentileNs(50.0)},")
+            append("\"fm_gpu_cmd_p99_ns\":${gpuCmdDurHist.percentileNs(99.0)},")
+            append("\"display_mode_id\":$activeDisplayModeId,")
+            append("\"display_hz\":${"%.2f".format(java.util.Locale.US, activeDisplayHz)},")
             append("\"kernel_pub_p99_ns\":${kernelMicroBench[1]},")
             append("\"kernel_claim_p99_ns\":${kernelMicroBench[3]},")
             append("\"kernel_hp_p99_ns\":${kernelMicroBench[5]},")
             append("\"alloc_audit_hot_count\":$auditHotCount,")
             append("\"alloc_audit_hot_bytes\":$auditHotBytes")
             append("}")
+        }
+        resultFile?.let { file ->
+            try {
+                file.parentFile?.mkdirs()
+                file.writeText(json)
+            } catch (_: Throwable) {
+            }
         }
         Log.i("WeftBench", "RESULT $json")
     }

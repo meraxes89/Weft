@@ -113,15 +113,43 @@ fun WeftBenchAppScreen(
     val steward: Steward = viewModel()
     val session = remember(config, steward) { BenchSession(config, steward) }
     val context = LocalContext.current
+    session.resultFile = remember(context) {
+        context.getExternalFilesDir(null)?.let { java.io.File(it, "last_result.json") }
+    }
 
     DisposableEffect(session) {
         val activity = context as? ComponentActivity
+        if (activity != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display
+            } else {
+                @Suppress("DEPRECATION")
+                activity.windowManager.defaultDisplay
+            }
+            if (display != null) {
+                val maxMode = display.supportedModes.maxByOrNull { it.refreshRate }
+                if (maxMode != null) {
+                    val lp = activity.window.attributes
+                    if (lp.preferredDisplayModeId != maxMode.modeId) {
+                        lp.preferredDisplayModeId = maxMode.modeId
+                        activity.window.attributes = lp
+                    }
+                }
+                val activeMode = display.mode
+                session.activeDisplayModeId = activeMode.modeId
+                session.activeDisplayHz = activeMode.refreshRate
+            }
+        }
         val fmThread = HandlerThread("weft-frame-metrics").apply { start() }
         val fmHandler = Handler(fmThread.looper)
         val fmListener = Window.OnFrameMetricsAvailableListener { _, frameMetrics, _ ->
             val vsyncTs = frameMetrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP)
             val totalDur = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
-            session.onFrameMetrics(vsyncTs, totalDur)
+            val animDur = frameMetrics.getMetric(FrameMetrics.ANIMATION_DURATION)
+            val drawDur = frameMetrics.getMetric(FrameMetrics.DRAW_DURATION)
+            val syncDur = frameMetrics.getMetric(FrameMetrics.SYNC_DURATION)
+            val cmdDur = frameMetrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION)
+            session.onFrameMetrics(vsyncTs, totalDur, animDur, drawDur, syncDur, cmdDur)
         }
         activity?.window?.addOnFrameMetricsAvailableListener(fmListener, fmHandler)
 
