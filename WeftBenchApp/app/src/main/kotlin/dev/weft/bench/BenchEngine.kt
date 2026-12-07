@@ -20,7 +20,9 @@ import kotlin.math.sin
 enum class BenchMode(val cliName: String) {
     SPLIT("split"),
     BASELINE("baseline"),
+    BASELINE_TREE("baseline_tree"),
     WEFT_WORDS("weft_words"),
+    WEFT_LAYER("weft_layer"),
     WEFT_BUF("weft_buf"),
     WEFT_FANOUT("weft_fanout");
 
@@ -32,7 +34,7 @@ enum class BenchMode(val cliName: String) {
 
 data class BenchConfig(
     val mode: BenchMode = BenchMode.SPLIT,
-    val hz: Int = 120,
+    val hz: Int = 240,
     val payloadFloats: Int = 256,
     val readers: Int = 1,
     val gcNoise: Boolean = false,
@@ -43,8 +45,8 @@ data class BenchConfig(
             if (intent == null) return BenchConfig()
             return BenchConfig(
                 mode = BenchMode.fromString(intent.getStringExtra("mode")),
-                hz = intent.getIntExtra("hz", 120).coerceIn(15, 2000),
-                payloadFloats = intent.getIntExtra("payload_floats", 256).coerceIn(16, 4096),
+                hz = intent.getIntExtra("hz", 240).coerceIn(15, 2000),
+                payloadFloats = intent.getIntExtra("payload_floats", 256).coerceIn(16, 16384),
                 readers = intent.getIntExtra("readers", 1).coerceIn(1, 8),
                 gcNoise = intent.getBooleanExtra("gc_noise", false),
                 durationSec = intent.getIntExtra("duration_sec", 0).coerceIn(0, 600)
@@ -60,6 +62,10 @@ class BenchCounters {
     val weftDraws = AtomicLong(0)
     val publishes = AtomicLong(0)
     val fanoutDrops = AtomicLong(0)
+    val gcCount = AtomicLong(0)
+    val blockingGc = AtomicLong(0)
+    val bytesAllocated = AtomicLong(0)
+    val done = AtomicBoolean(false)
 
     fun reset() {
         baselineRecomps.set(0)
@@ -68,6 +74,10 @@ class BenchCounters {
         weftDraws.set(0)
         publishes.set(0)
         fanoutDrops.set(0)
+        gcCount.set(0)
+        blockingGc.set(0)
+        bytesAllocated.set(0)
+        done.set(false)
     }
 }
 
@@ -85,7 +95,7 @@ class BenchSession(
     // Weft Triad channel (native C11 backed when libweft_core.so is loaded)
     val weft: Weft = steward.weftSized(payloadBytes)
 
-    // Weft Fan-out ring channel
+    // Weft Fan-out ring channel (native C11 + NEON backed when libweft_core.so is loaded)
     val fanoutBroadcaster: WeftFanoutBroadcaster = WeftFanoutBroadcaster(
         payloadBytes = payloadBytes,
         slotCount = 8
@@ -97,24 +107,29 @@ class BenchSession(
     private var gcThread: Thread? = null
     private val extraReaders = mutableListOf<Thread>()
 
+    private var gcCountStart = 0L
+    private var blockingGcStart = 0L
+    private var bytesAllocStart = 0L
+    private var startNs = 0L
+
     fun start() {
         if (!running.compareAndSet(false, true)) return
         counters.reset()
 
-        val gcCountStart = runtimeStatLong("art.gc.gc-count")
-        val blockingGcStart = runtimeStatLong("art.gc.blocking-gc-count")
-        val bytesAllocStart = runtimeStatLong("art.gc.bytes-allocated")
-        val startNs = System.nanoTime()
+        gcCountStart = runtimeStatLong("art.gc.gc-count")
+        blockingGcStart = runtimeStatLong("art.gc.blocking-gc-count")
+        bytesAllocStart = runtimeStatLong("art.gc.bytes-allocated")
+        startNs = System.nanoTime()
 
         // Optional background GC pressure thread
         if (config.gcNoise) {
             gcThread = Thread({
                 var sink = 0
                 while (running.get()) {
-                    val garbage = ByteArray(64 * 1024)
+                    val garbage = ByteArray(128 * 1024)
                     sink = sink xor garbage[0].toInt()
                     try {
-                        Thread.sleep(5)
+                        Thread.sleep(4)
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -140,6 +155,7 @@ class BenchSession(
                             break
                         }
                     }
+                    bgReader.close()
                 }, "weft-fanout-bg-$idx").apply {
                     isDaemon = true
                     start()
@@ -157,8 +173,11 @@ class BenchSession(
             var seq = 1
             var nextTickNs = System.nanoTime()
 
-            val useBaseline = config.mode == BenchMode.BASELINE || config.mode == BenchMode.SPLIT
+            val useBaseline = config.mode == BenchMode.BASELINE ||
+                config.mode == BenchMode.BASELINE_TREE ||
+                config.mode == BenchMode.SPLIT
             val useTriad = config.mode == BenchMode.WEFT_WORDS ||
+                config.mode == BenchMode.WEFT_LAYER ||
                 config.mode == BenchMode.WEFT_BUF ||
                 config.mode == BenchMode.SPLIT
             val useFanout = config.mode == BenchMode.WEFT_FANOUT
@@ -174,7 +193,6 @@ class BenchSession(
 
                 if (useBaseline) {
                     Trace.beginSection("Baseline::publish")
-                    // Copy-on-publish to trigger StateFlow emission + Compose recomposition
                     _baselineFlow.value = scratchFloats.copyOf()
                     Trace.endSection()
                 }
@@ -198,13 +216,18 @@ class BenchSession(
                     Trace.endSection()
                 }
 
-                counters.publishes.incrementAndGet()
+                val p = counters.publishes.incrementAndGet()
+                if (p % 25L == 0L) {
+                    snapshotRuntimeStats()
+                }
                 seq++
 
                 if (config.durationSec > 0 &&
                     (System.nanoTime() - startNs) >= config.durationSec * 1_000_000_000L
                 ) {
-                    emitSummary(gcCountStart, blockingGcStart, bytesAllocStart, startNs)
+                    snapshotRuntimeStats()
+                    counters.done.set(true)
+                    emitSummary()
                     running.set(false)
                     break
                 }
@@ -228,16 +251,15 @@ class BenchSession(
         }
     }
 
-    private fun emitSummary(
-        gcCountStart: Long,
-        blockingGcStart: Long,
-        bytesAllocStart: Long,
-        startNs: Long
-    ) {
+    fun snapshotRuntimeStats() {
+        if (counters.done.get()) return
+        counters.gcCount.set((runtimeStatLong("art.gc.gc-count") - gcCountStart).coerceAtLeast(0L))
+        counters.blockingGc.set((runtimeStatLong("art.gc.blocking-gc-count") - blockingGcStart).coerceAtLeast(0L))
+        counters.bytesAllocated.set((runtimeStatLong("art.gc.bytes-allocated") - bytesAllocStart).coerceAtLeast(0L))
+    }
+
+    private fun emitSummary() {
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
-        val gcCount = (runtimeStatLong("art.gc.gc-count") - gcCountStart).coerceAtLeast(0L)
-        val blockingGc = (runtimeStatLong("art.gc.blocking-gc-count") - blockingGcStart).coerceAtLeast(0L)
-        val bytesAlloc = (runtimeStatLong("art.gc.bytes-allocated") - bytesAllocStart).coerceAtLeast(0L)
         val json = buildString {
             append("{")
             append("\"mode\":\"${config.mode.cliName}\",")
@@ -252,9 +274,9 @@ class BenchSession(
             append("\"baseline_draws\":${counters.baselineDraws.get()},")
             append("\"weft_recomps\":${counters.weftRecomps.get()},")
             append("\"weft_draws\":${counters.weftDraws.get()},")
-            append("\"gc_count\":$gcCount,")
-            append("\"blocking_gc\":$blockingGc,")
-            append("\"bytes_allocated\":$bytesAlloc")
+            append("\"gc_count\":${counters.gcCount.get()},")
+            append("\"blocking_gc\":${counters.blockingGc.get()},")
+            append("\"bytes_allocated\":${counters.bytesAllocated.get()}")
             append("}")
         }
         Log.i("WeftBench", "RESULT $json")

@@ -103,13 +103,16 @@ fun WeftBenchAppScreen(
     var hudText by remember { mutableStateOf("initializing...") }
     LaunchedEffect(session) {
         while (isActive) {
+            session.snapshotRuntimeStats()
             val c = session.counters
+            val allocMb = (c.bytesAllocated.get() / (1024.0 * 1024.0))
+            val allocStr = String.format(java.util.Locale.US, "%.2f", allocMb)
             hudText = buildString {
-                append("mode=${config.mode.cliName}  hz=${config.hz}  floats=${config.payloadFloats}  ")
-                append("native=${session.weft.isNativeBacked}  ")
-                append("pub=${c.publishes.get()}  ")
-                append("baseRecomp=${c.baselineRecomps.get()}  baseDraw=${c.baselineDraws.get()}  ")
-                append("weftRecomp=${c.weftRecomps.get()}  weftDraw=${c.weftDraws.get()}")
+                append("mode=${config.mode.cliName} hz=${config.hz} floats=${config.payloadFloats} ")
+                append("native=${session.weft.isNativeBacked} pub=${c.publishes.get()} ")
+                append("baseRecomp=${c.baselineRecomps.get()} baseDraw=${c.baselineDraws.get()} ")
+                append("weftRecomp=${c.weftRecomps.get()} weftDraw=${c.weftDraws.get()} ")
+                append("gc=${c.gcCount.get()} blkGc=${c.blockingGc.get()} allocMB=$allocStr done=${c.done.get()}")
             }
             delay(500)
         }

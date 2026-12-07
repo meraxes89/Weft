@@ -2,14 +2,14 @@
 # Automated adb A/B profiling sweep for WeftBenchApp.
 #
 # Usage:
-#   ./profile_adb.sh [--install] [--hz 240] [--floats 256] [--duration 12] [--gc-noise true|false]
+#   ./profile_adb.sh [--install] [--hz 500] [--floats 4096] [--duration 10] [--gc-noise true|false]
 set -euo pipefail
 
 PKG="dev.weft.bench"
 ACT="$PKG/.MainActivity"
-HZ=240
-FLOATS=256
-DURATION=12
+HZ=500
+FLOATS=4096
+DURATION=10
 GC_NOISE=false
 INSTALL=0
 READERS=2
@@ -32,12 +32,11 @@ fi
 
 adb wait-for-device
 
-MODES=(baseline weft_words weft_buf weft_fanout)
+MODES=(baseline baseline_tree weft_words weft_layer weft_buf weft_fanout)
 echo "=== WeftBench Sweep: hz=$HZ floats=$FLOATS duration=${DURATION}s gc_noise=$GC_NOISE readers=$READERS ==="
 echo ""
 
 for mode in "${MODES[@]}"; do
-  adb logcat -c
   adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 
   adb shell am start -W -S -n "$ACT" \
@@ -48,18 +47,21 @@ for mode in "${MODES[@]}"; do
     --ez gc_noise "$GC_NOISE" \
     --ei duration_sec "$DURATION" >/dev/null
 
-  sleep "$((DURATION + 2))"
+  HUD=""
+  for _ in $(seq 1 $((DURATION + 15))); do
+    sleep 1
+    adb shell uiautomator dump /sdcard/weft_hud.xml >/dev/null 2>&1 || true
+    HUD=$(adb shell cat /sdcard/weft_hud.xml 2>/dev/null | grep -o 'mode=[^"]*' | head -n 1 || true)
+    if echo "$HUD" | grep -q "done=true"; then
+      break
+    fi
+  done
 
-  GFX=$(adb shell dumpsys gfxinfo "$PKG" | grep -E "Total frames rendered:|Janky frames:|50th percentile:|90th percentile:|95th percentile:|99th percentile:" || true)
-  RES=$(adb logcat -d -s WeftBench:I | grep "RESULT " | tail -n 1 | sed 's/.*RESULT //' || true)
+  GFX=$(adb shell dumpsys gfxinfo "$PKG" | grep -E "Total frames rendered:|Janky frames:|50th percentile:|90th percentile:|95th percentile:|99th percentile:" | tr '\n' ' ' || true)
 
   echo "--- MODE: $mode ---"
-  if [[ -n "$RES" ]]; then
-    echo "app: $RES"
-  else
-    echo "app: (no RESULT line captured)"
-  fi
-  echo "$GFX" | sed 's/^/gfx: /'
+  echo "hud: ${HUD:-unavailable}"
+  echo "gfx: ${GFX:-unavailable}"
   echo ""
 done
 

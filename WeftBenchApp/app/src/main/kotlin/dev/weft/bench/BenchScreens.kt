@@ -3,13 +3,18 @@ package dev.weft.bench
 import android.os.Trace
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.weft.compose.ReattachPolicy
@@ -36,6 +44,7 @@ import dev.weft.compose.weftDrawWords
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -49,7 +58,7 @@ fun BenchRootScreen(session: BenchSession, modifier: Modifier = Modifier) {
                         .fillMaxHeight()
                         .background(Color(0xFF141118))
                 ) {
-                    BaselinePane(session, label = "BASELINE (StateFlow)")
+                    BaselineTreePane(session, label = "BASELINE TREE (Recomp+Layout)")
                 }
                 Box(
                     modifier = Modifier
@@ -57,12 +66,14 @@ fun BenchRootScreen(session: BenchSession, modifier: Modifier = Modifier) {
                         .fillMaxHeight()
                         .background(Color(0xFF0E151B))
                 ) {
-                    WeftWordsPane(session, label = "WEFT (weftDrawWords)")
+                    WeftLayerPane(session, label = "WEFT LAYER (RenderNode)")
                 }
             }
         }
-        BenchMode.BASELINE -> BaselinePane(session, label = "BASELINE (StateFlow)", modifier = modifier)
+        BenchMode.BASELINE -> BaselinePane(session, label = "BASELINE (StateFlow Canvas)", modifier = modifier)
+        BenchMode.BASELINE_TREE -> BaselineTreePane(session, label = "BASELINE TREE (64 Bars + 32 Nodes)", modifier = modifier)
         BenchMode.WEFT_WORDS -> WeftWordsPane(session, label = "WEFT (weftDrawWords)", modifier = modifier)
+        BenchMode.WEFT_LAYER -> WeftLayerPane(session, label = "WEFT LAYER (64 Bars + 32 Nodes)", modifier = modifier)
         BenchMode.WEFT_BUF -> WeftBufPane(session, label = "WEFT (weftDraw ByteBuffer)", modifier = modifier)
         BenchMode.WEFT_FANOUT -> WeftFanoutPane(session, label = "WEFT (Fanout Ring)", modifier = modifier)
     }
@@ -79,15 +90,143 @@ fun BaselinePane(session: BenchSession, label: String, modifier: Modifier = Modi
         Canvas(modifier = Modifier.fillMaxSize()) {
             Trace.beginSection("Baseline::draw")
             session.counters.baselineDraws.incrementAndGet()
-            val n = frame.size
             drawBenchmarkScene(
-                count = n,
+                count = frame.size,
                 accent = Color(0xFFFF7043),
                 readFloat = { idx -> frame[idx] }
             )
             Trace.endSection()
         }
         PaneBadge(label, Color(0xFFFF7043))
+    }
+}
+
+@Composable
+fun BaselineTreePane(session: BenchSession, label: String, modifier: Modifier = Modifier) {
+    val frame by session.baselineFlow.collectAsState()
+    SideEffect {
+        session.counters.baselineRecomps.incrementAndGet()
+    }
+    val accent = Color(0xFFFF7043)
+
+    Column(modifier = modifier.fillMaxSize().padding(8.dp)) {
+        val peak = if (frame.isNotEmpty()) (frame[0] * 100f).roundToInt() else 0
+        PaneBadge("$label  peak=$peak", accent)
+
+        // 32 moving particle Box nodes in composition/layout
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val nodes = 32
+            for (i in 0 until nodes) {
+                val v = if (frame.isNotEmpty()) frame[(64 + i) % frame.size].coerceIn(0f, 1f) else 0.5f
+                val angle = (i.toFloat() / nodes) * 2f * PI.toFloat() + v * 1.5f
+                val dx = (140f + cos(angle) * 110f * v).roundToInt()
+                val dy = (140f + sin(angle) * 110f * v).roundToInt()
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(dx, dy) }
+                        .size((6 + v * 6).dp)
+                        .background(accent, CircleShape)
+                )
+            }
+        }
+
+        // 64 animated spectrum Box bars in composition/layout
+        Row(
+            modifier = Modifier.fillMaxWidth().height(160.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            for (i in 0 until 64) {
+                val v = if (frame.isNotEmpty()) frame[i % frame.size].coerceIn(0.05f, 1f) else 0.1f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height((v * 150f).dp)
+                        .background(accent.copy(alpha = 0.8f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WeftLayerPane(session: BenchSession, label: String, modifier: Modifier = Modifier) {
+    val heddle = remember(session) {
+        WeftHeddle(session.steward, session.weft, ReattachPolicy.PRESERVE_HELD)
+    }
+    val dst = remember(session.config.payloadFloats) {
+        IntArray(session.config.payloadFloats)
+    }
+    var vsyncTick by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(session) {
+        while (isActive) {
+            withFrameNanos { nanos -> vsyncTick = nanos }
+        }
+    }
+
+    SideEffect {
+        session.counters.weftRecomps.incrementAndGet()
+    }
+
+    val accent = Color(0xFF26C6DA)
+
+    // Claim once per frame at the container's draw phase (zero recomposition, zero layout)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(8.dp)
+            .weftDrawWords(heddle, dst) { _, _ ->
+                val _t = vsyncTick
+                if (_t != Long.MIN_VALUE) {
+                    session.counters.weftDraws.incrementAndGet()
+                }
+            }
+    ) {
+        PaneBadge(label, accent)
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val nodes = 32
+            for (i in 0 until nodes) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .graphicsLayer {
+                            val _t = vsyncTick
+                            if (_t == Long.MIN_VALUE || dst.isEmpty()) return@graphicsLayer
+                            val v = java.lang.Float.intBitsToFloat(dst[(64 + i) % dst.size]).coerceIn(0f, 1f)
+                            val angle = (i.toFloat() / nodes) * 2f * PI.toFloat() + v * 1.5f
+                            translationX = (140f + cos(angle) * 110f * v) * density
+                            translationY = (140f + sin(angle) * 110f * v) * density
+                            scaleX = 0.7f + v * 0.7f
+                            scaleY = 0.7f + v * 0.7f
+                        }
+                        .background(accent, CircleShape)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().height(160.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            for (i in 0 until 64) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(150.dp)
+                        .graphicsLayer {
+                            val _t = vsyncTick
+                            if (_t == Long.MIN_VALUE || dst.isEmpty()) return@graphicsLayer
+                            val v = java.lang.Float.intBitsToFloat(dst[i % dst.size]).coerceIn(0.05f, 1f)
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                            scaleY = v
+                        }
+                        .background(accent.copy(alpha = 0.8f))
+                )
+            }
+        }
     }
 }
 
@@ -112,8 +251,6 @@ fun WeftWordsPane(session: BenchSession, label: String, modifier: Modifier = Mod
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Read vsyncTick inside DrawScope only (graphicsLayer/drawWithContent) so
-        // the composable itself never recomposes.
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -216,24 +353,24 @@ private inline fun DrawScope.drawBenchmarkScene(
     val w = size.width
     val h = size.height
 
-    // 1. Spectrum bars across bottom half
-    val bars = count.coerceAtMost(64)
+    // 1. Spectrum bars across bottom half (scales up to 512 bars)
+    val bars = count.coerceAtMost(512)
     val barW = w / bars
     for (i in 0 until bars) {
         val v = readFloat(i).coerceIn(0.05f, 1.0f)
         val bh = v * h * 0.42f
         drawRect(
             color = accent.copy(alpha = 0.72f),
-            topLeft = Offset(i * barW + 1f, h - bh),
-            size = Size((barW - 2f).coerceAtLeast(1f), bh)
+            topLeft = Offset(i * barW, h - bh),
+            size = Size((barW - 0.5f).coerceAtLeast(1f), bh)
         )
     }
 
-    // 2. Orbital particles in upper half driven by remaining floats
+    // 2. Orbital particles in upper half (scales up to 256 particles)
     val cx = w * 0.5f
     val cy = h * 0.34f
     val maxR = minOf(w, h) * 0.24f
-    val nodes = (count - bars).coerceIn(8, 96)
+    val nodes = (count - bars).coerceIn(16, 256)
     for (i in 0 until nodes) {
         val v = readFloat((bars + i) % count).coerceIn(0f, 1f)
         val angle = (i.toFloat() / nodes) * 2f * PI.toFloat() + v * 1.5f
@@ -242,7 +379,7 @@ private inline fun DrawScope.drawBenchmarkScene(
         val py = cy + sin(angle) * r
         drawCircle(
             color = accent,
-            radius = 3.5f + v * 4f,
+            radius = 3f + v * 3.5f,
             center = Offset(px, py)
         )
     }

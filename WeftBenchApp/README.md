@@ -33,7 +33,10 @@ adb shell am broadcast -a dev.weft.bench.CONFIG \
   --es mode weft_words --ei hz 240 --ei payload_floats 512 --ez gc_noise true
 ```
 
-Valid `mode` values: `split`, `baseline`, `weft_words`, `weft_buf`, `weft_fanout`.
+Valid `mode` values: `split`, `baseline`, `baseline_tree`, `weft_words`, `weft_layer`, `weft_buf`, `weft_fanout`.
+
+- `baseline_tree`: 64 spectrum `Box`es + 32 moving particle `Box`es + peak `Text` driven by `StateFlow` in composition (recomposition + layout + draw).
+- `weft_layer`: Same 64 `Box`es + 32 particle `Box`es laid out once and driven strictly in `graphicsLayer` + `weftDrawWords` (0 recompositions, 0 layout passes).
 
 ## Perfetto Trace Sections
 
