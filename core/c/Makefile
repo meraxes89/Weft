@@ -25,11 +25,17 @@ LITMUS_TESTS = \
 
 TSAN_LITMUS = L1-tear L4-freshness L6-ownership L7-revocation L16-rapid-reclaim
 
-.PHONY: all build test test-asan test-tsan clean
+.PHONY: all build test test-asan test-tsan bench clean
 
 all: build
 
 build: litmus_runner fanout_test fanout_simd_test
+
+weft_bench: weft.c weft.h weft_bench.c
+	$(CC) $(CFLAGS) -o $@ weft.c weft_bench.c
+
+bench: weft_bench
+	./weft_bench
 
 litmus_runner: $(CORE_SRCS) $(CORE_HDRS) litmus_runner.c
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRCS) litmus_runner.c
@@ -69,6 +75,6 @@ test-tsan: $(CORE_SRCS) $(CORE_HDRS) litmus_runner.c fanout_test.c
 	done
 
 clean:
-	rm -f litmus_runner fanout_test fanout_simd_test \
+	rm -f litmus_runner fanout_test fanout_simd_test weft_bench \
 	      litmus_runner_asan fanout_test_asan fanout_simd_test_asan \
 	      litmus_runner_tsan fanout_test_tsan

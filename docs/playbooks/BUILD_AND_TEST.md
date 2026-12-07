@@ -15,6 +15,9 @@ make test-asan CC=clang
 # Run ThreadSanitizer (Linux glibc / CI; Termux Bionic does not support TSan pthread_create)
 make test-tsan CC=clang
 
+# Run C11 publish/claim latency & throughput benchmark
+make bench CC=clang
+
 # Remove build artifacts
 make clean
 ```
