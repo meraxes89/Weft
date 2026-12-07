@@ -160,6 +160,10 @@ class WeftFanoutBroadcaster(
     private var wSeq: Long = 0
     private var wSlot: Int = 0
     private var begun: Boolean = false
+    private val slotSlices: Array<ByteBuffer>
+    private val nativeHandle: Long
+    private val nativeFillBuf: ByteBuffer?
+    private val nativeFillIntBuf: java.nio.IntBuffer?
 
     init {
         if (payloadBytes <= 0 || payloadBytes % 4 != 0) {
@@ -174,9 +178,32 @@ class WeftFanoutBroadcaster(
         }
         ring = ByteBuffer.allocateDirect(weftFanoutRingBytes(payloadBytes, slotCount))
             .order(ByteOrder.LITTLE_ENDIAN)
+        slotSlices = Array(slotCount) { k ->
+            val base = slotBase(k)
+            val dup = ring.duplicate()
+            (dup as java.nio.Buffer).position(base)
+            (dup as java.nio.Buffer).limit(base + payloadBytes)
+            (dup.slice() as ByteBuffer).order(ByteOrder.LITTLE_ENDIAN)
+        }
+        nativeHandle = if (TriadNative.isLoaded) {
+            TriadNative.fanoutCreateForeign(ring, payloadBytes, slotCount)
+        } else 0L
+        if (nativeHandle != 0L) {
+            nativeFillBuf = ByteBuffer.allocateDirect(payloadBytes).order(ByteOrder.LITTLE_ENDIAN)
+            nativeFillIntBuf = nativeFillBuf.asIntBuffer()
+        } else {
+            nativeFillBuf = null
+            nativeFillIntBuf = null
+        }
         // Fresh memory is zero-initialized: latestSeq=0 (no frame yet),
         // publishes=0, every slotSeq=0 (all invalidated) — the same
         // invariants a fresh SAB gives the TS port. Stated for review.
+    }
+
+    fun close() {
+        if (nativeHandle != 0L) {
+            TriadNative.fanoutDestroy(nativeHandle)
+        }
     }
 
     /// Byte offset of slot k's payload region.
@@ -192,15 +219,15 @@ class WeftFanoutBroadcaster(
         wSeq += 1
         wSlot = ((wSeq - 1) % slotCount).toInt()
         begun = true
-        FanoutVh.stampStoreVolatile(ring, 8 * (CTRL_SLOTSEQ + wSlot), 0L)
-        VarHandle.fullFence()
-        val base = slotBase(wSlot)
-        val dup = ring.duplicate()
-        (dup as java.nio.Buffer).position(base)
-        (dup as java.nio.Buffer).limit(base + payloadBytes)
-        val sliced = dup.slice() as ByteBuffer
-        sliced.order(ByteOrder.LITTLE_ENDIAN)
-        return sliced
+        if (nativeHandle != 0L) {
+            TriadNative.fanoutBeginSlot(nativeHandle)
+        } else {
+            FanoutVh.stampStoreVolatile(ring, 8 * (CTRL_SLOTSEQ + wSlot), 0L)
+            VarHandle.fullFence()
+        }
+        val slice = slotSlices[wSlot]
+        (slice as java.nio.Buffer).clear()
+        return slice
     }
 
     /// Fill the begun slot from src via opaque u32 word stores (the
@@ -210,6 +237,12 @@ class WeftFanoutBroadcaster(
     fun fill(src: IntArray, words: Int): Int {
         if (!begun) return -1
         if (words < 0 || words * 4 > payloadBytes) return -1
+        if (nativeHandle != 0L) {
+            val ib = nativeFillIntBuf!!
+            (ib as java.nio.Buffer).clear()
+            ib.put(src, 0, words)
+            return TriadNative.fanoutFill(nativeHandle, nativeFillBuf!!, words * 4)
+        }
         val base = slotBase(wSlot)
         for (w in 0 until words) {
             FanoutVh.wordStoreOpaque(ring, base + 4 * w, src[w])
@@ -224,6 +257,9 @@ class WeftFanoutBroadcaster(
     /// allocation.
     fun publish(): Long {
         if (wSeq == 0L) return 0L
+        if (nativeHandle != 0L) {
+            return TriadNative.fanoutPublish(nativeHandle)
+        }
         FanoutVh.stampStoreRelease(ring, 8 * (CTRL_SLOTSEQ + wSlot), wSeq)
         FanoutVh.stampStoreRelease(ring, 8 * CTRL_LATEST, wSeq)
         FanoutVh.publishesAdd(ring, 1L)
@@ -295,6 +331,9 @@ class WeftFanoutReader(
     private var nDrops = 0L
     private var nSkip = 0L
     private var nExhausted = 0L
+    private val nativeHandle: Long
+    private val nativeViewBuf: ByteBuffer?
+    private val nativeViewIntBuf: java.nio.IntBuffer?
 
     init {
         if (payloadBytes <= 0 || payloadBytes % 4 != 0) {
@@ -317,6 +356,22 @@ class WeftFanoutReader(
         this.ring = ring
         this.slotBaseOff = 16 + 8 * slotCount
         this.target = IntArray(payloadBytes / 4)
+        this.nativeHandle = if (TriadNative.isLoaded && ring.isDirect) {
+            TriadNative.fanoutReaderCreateForeign(ring, payloadBytes, slotCount)
+        } else 0L
+        if (nativeHandle != 0L) {
+            this.nativeViewBuf = TriadNative.fanoutViewBuffer(nativeHandle)?.order(ByteOrder.LITTLE_ENDIAN)
+            this.nativeViewIntBuf = this.nativeViewBuf?.asIntBuffer()
+        } else {
+            this.nativeViewBuf = null
+            this.nativeViewIntBuf = null
+        }
+    }
+
+    fun close() {
+        if (nativeHandle != 0L) {
+            TriadNative.fanoutReaderDestroy(nativeHandle)
+        }
     }
 
     /// Claim the freshest completed frame into this reader's buffer. Never
@@ -329,6 +384,20 @@ class WeftFanoutReader(
     /// observing them (RFC 0004 per-reader drop accounting). The telescoping
     /// identity sum(dropped) == lastSeq - freshClaims holds exactly.
     fun claim(): FanoutClaim {
+        if (nativeHandle != 0L) {
+            val seq = TriadNative.fanoutClaim(nativeHandle)
+            val fresh = TriadNative.fanoutClaimFresh(nativeHandle)
+            val dropped = TriadNative.fanoutClaimDropped(nativeHandle)
+            if (fresh) {
+                val ib = nativeViewIntBuf!!
+                (ib as java.nio.Buffer).clear()
+                ib.get(target)
+            }
+            rec.fresh = fresh
+            rec.seq = seq
+            rec.dropped = dropped
+            return rec
+        }
         nReads++
         var L = FanoutVh.stampLoadAcquire(ring, 8 * WeftFanoutBroadcaster.CTRL_LATEST)
         if (L == 0L || L == lastSeq) {
@@ -397,13 +466,23 @@ class WeftFanoutReader(
 
     /// Advisory statistics snapshot (cold path — allocates; AXIOM T:
     /// advisory, never a correctness reference).
-    fun stats(): FanoutReaderStats = FanoutReaderStats(
-        reads = nReads,
-        fresh = nFresh,
-        drops = nDrops,
-        skippedMidOverwrite = nSkip,
-        tornExhausted = nExhausted
-    )
+    fun stats(): FanoutReaderStats = if (nativeHandle != 0L) {
+        FanoutReaderStats(
+            reads = TriadNative.fanoutReaderStatsReads(nativeHandle),
+            fresh = TriadNative.fanoutReaderStatsFresh(nativeHandle),
+            drops = TriadNative.fanoutReaderStatsDrops(nativeHandle),
+            skippedMidOverwrite = TriadNative.fanoutReaderStatsSkipped(nativeHandle),
+            tornExhausted = TriadNative.fanoutReaderStatsExhausted(nativeHandle)
+        )
+    } else {
+        FanoutReaderStats(
+            reads = nReads,
+            fresh = nFresh,
+            drops = nDrops,
+            skippedMidOverwrite = nSkip,
+            tornExhausted = nExhausted
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------

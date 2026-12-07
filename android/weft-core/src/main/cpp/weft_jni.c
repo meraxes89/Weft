@@ -360,6 +360,14 @@ Java_dev_weft_TriadNative_fanoutBegin(JNIEnv *env, jobject thiz, jlong fanoutHan
     return (*env)->NewDirectByteBuffer(env, slot, (jlong)f->payload_bytes);
 }
 
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_fanoutBeginSlot(JNIEnv *env, jobject thiz, jlong fanoutHandle) {
+    (void)env; (void)thiz;
+    weft_fanout_t *f = (weft_fanout_t*)(uintptr_t)fanoutHandle;
+    if (!f) return;
+    (void)weft_fanout_begin(f);
+}
+
 JNIEXPORT jint JNICALL
 Java_dev_weft_TriadNative_fanoutFill(JNIEnv *env, jobject thiz, jlong fanoutHandle,
                                      jobject srcBuf, jint len) {

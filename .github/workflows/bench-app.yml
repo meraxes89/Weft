@@ -18,7 +18,7 @@ on:
           - debug
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-bench-app:
@@ -69,9 +69,21 @@ jobs:
             ./gradlew :app:assembleRelease --stacktrace
           fi
 
-      - name: Upload WeftBenchApp APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: weft-bench-app-${{ inputs.build_type }}
-          path: WeftBenchApp/app/build/outputs/apk/${{ inputs.build_type }}/*.apk
-          if-no-files-found: error
+      - name: Publish raw APK to GitHub Pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="bench-app-${{ inputs.build_type }}"
+          APK=$(find "WeftBenchApp/app/build/outputs/apk/${{ inputs.build_type }}" -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "ERROR: No APK found" >&2
+            exit 1
+          fi
+          OUT="WeftBenchApp-${{ inputs.build_type }}.apk"
+          cp "$APK" "$OUT"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "$OUT" \
+            --prerelease \
+            --target "${{ github.sha }}" \
+            --title "WeftBenchApp (${{ inputs.build_type }})" \
+            --notes "Built from \`${{ inputs.ref }}\` (\`${{ github.sha }}\`)"

@@ -96,6 +96,7 @@ internal object TriadNative {
     external fun fanoutRingBytes(payloadBytes: Int, slotCount: Int): Long
     external fun fanoutDestroy(fanoutHandle: Long)
     external fun fanoutBegin(fanoutHandle: Long): ByteBuffer?
+    external fun fanoutBeginSlot(fanoutHandle: Long)
     external fun fanoutFill(fanoutHandle: Long, srcBuf: ByteBuffer, len: Int): Int
     external fun fanoutPublish(fanoutHandle: Long): Long
     external fun fanoutLatestSeq(fanoutHandle: Long): Long

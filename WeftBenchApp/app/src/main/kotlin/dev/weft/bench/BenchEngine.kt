@@ -266,6 +266,8 @@ class BenchSession(
         gcThread?.interrupt()
         extraReaders.forEach { it.interrupt() }
         extraReaders.clear()
+        fanoutUiReader.close()
+        fanoutBroadcaster.close()
         steward.release(weft)
     }
 
