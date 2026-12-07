@@ -13,5 +13,7 @@
 3. **Tier 3 — `CI gate (blocking)` (`ci.yml`):**
    - The single required status check registered in Branch Protection on `main`.
    - Passes when every Tier 1/2 job is `success` or `skipped`; fails on `failure` or `cancelled`.
-4. **Release (`release.yml`):**
-   - Triggered on `v*` tags (or `workflow_dispatch`): gates on `_ci-c-kernel.yml` + `_ci-android.yml`, packages C11 kernel tarball, `weft-core` / `weft-compose` release AARs, `sample-app` APK, and `SHA256SUMS.txt` to GitHub Releases.
+4. **Emulator (`emulator.yml`):**
+   - Triggered on `workflow_dispatch` or nightly (`0 2 * * *`): runs `:sample-app:connectedDebugAndroidTest` on an API 35 x86_64 emulator with KVM.
+5. **Release (`release.yml`):**
+   - Triggered on `v*` tags (or `workflow_dispatch`): gates on `_ci-c-kernel.yml` + `_ci-android.yml`, publishes `dev.weft` Maven artifacts to GitHub Packages, and uploads C11 kernel tarball, release AARs, `sample-app` APK, and `SHA256SUMS.txt` to GitHub Releases.

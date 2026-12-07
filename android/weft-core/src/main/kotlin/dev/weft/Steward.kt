@@ -24,6 +24,7 @@ open class Steward : ViewModel() {
     private val wefts: MutableMap<Long, Weft> = mutableMapOf()
     private var nextId: Long = 1
     private var released: Boolean = false
+    private val nativeHandle: Long = if (TriadNative.isLoaded) TriadNative.stewardCreate() else 0L
 
     /// Allocate a Weft for elements of type [T] with the given capacity.
     inline fun <reified T> weft(capacity: Int, align: Int = 16): Weft {
@@ -41,7 +42,10 @@ open class Steward : ViewModel() {
 
     fun weftSized(totalPayloadBytes: Int): Weft {
         check(!released) { "Steward is released" }
-        val w = Weft(totalPayloadBytes)
+        val handle = if (nativeHandle != 0L) {
+            TriadNative.stewardWeft(nativeHandle, 1, totalPayloadBytes, 64)
+        } else 0L
+        val w = Weft(totalPayloadBytes, nativeHandle = handle)
         val id = nextId++
         wefts[id] = w
         return w
@@ -54,7 +58,11 @@ open class Steward : ViewModel() {
     /// buffer nobody owns. On the JVM, dropping the last reference is the
     /// deallocation; revoke-first is what makes that safe. Idempotent.
     fun release(w: Weft) {
-        w.revoke()
+        if (w.nativeHandle != 0L) {
+            TriadNative.weftRelease(w.nativeHandle)
+        } else {
+            w.revoke()
+        }
         wefts.values.remove(w)
     }
 
@@ -63,7 +71,11 @@ open class Steward : ViewModel() {
     fun releaseAll() {
         if (released) return
         released = true
-        for (w in wefts.values) w.revoke()
+        if (nativeHandle != 0L) {
+            TriadNative.stewardDestroy(nativeHandle)
+        } else {
+            for (w in wefts.values) w.revoke()
+        }
         wefts.clear() // JVM GC handles the buffers
     }
 

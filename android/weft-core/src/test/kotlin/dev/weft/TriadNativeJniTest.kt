@@ -70,6 +70,48 @@ class TriadNativeJniTest {
     }
 
     @Test
+    fun earlyWeftReleaseBeforeStewardDestroyDoesNotDoubleFree() {
+        assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
+
+        val steward = TriadNative.stewardCreate()
+        assertTrue(steward != 0L)
+        val w1 = TriadNative.stewardWeft(steward, elemSize = 4, capacity = 8, align = 64)
+        val w2 = TriadNative.stewardWeft(steward, elemSize = 4, capacity = 8, align = 64)
+        assertTrue(w1 != 0L && w2 != 0L)
+
+        // Release w1 early; stewardDestroy must skip w1 and only free w2.
+        TriadNative.weftRelease(w1)
+        TriadNative.stewardDestroy(steward)
+    }
+
+    @Test
+    fun stewardBackedByNativeKernelRoundtrip() {
+        assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
+
+        val steward = Steward()
+        val weft = steward.weft<IntArray>(4)
+        assertTrue("Expected Steward to bind native handle", weft.nativeHandle != 0L)
+
+        val dst = IntArray(4)
+        for (seq in 1..100) {
+            val wBuf = weft.wBegin()
+            wBuf.putInt(0, seq)
+            wBuf.putInt(4, seq * 3)
+            assertEquals(PubResult.OK, weft.publish(seq = seq, payloadLen = 8))
+
+            weft.claim()
+            weft.rLiveWords(dst)
+            assertEquals(seq, dst[0])
+            assertEquals(seq * 3, dst[1])
+        }
+        assertEquals(100L, weft.tPublishCount())
+        assertEquals(100L, weft.tClaimCount())
+
+        steward.release(weft)
+        steward.releaseAll()
+    }
+
+    @Test
     fun fanoutJniPublishAndClaimRoundtrip() {
         assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
 
