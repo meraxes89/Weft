@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Wait-free Hazard-Pin Fanout (`core/c/fanout_hp.{h,c}`):** 8 pre-faulted `mmap` slots for up to 6 zero-copy readers with `alignas(128)` per-reader hazard pins, Dekker `seq_cst` fencing, and `__builtin_ctz` (`RBIT/CLZ`) slot selection (`ADR-0002`).
+- **Fixed 8 KB C11 Histogram & Monotonic Timer (`core/c/weft_hist.h`):** Zero-alloc log-linear histogram with ARM64 `cntvct_el0` reading and `p50`/`p99`/`p99.9` extraction.
+- **Pre-mapped Slot Channels & `@CriticalNative` Bridge (`WeftSlotChannel.kt`, `CriticalNativeBridge.kt`, `weft_jni.c`):** Zero-copy `DirectByteBuffer` views cached at init, API 34+ `@CriticalNative` transitions (with API 24–33 fallback), `-moutline-atomics` on `arm64-v8a`, native `clock_nanosleep` pacing, and optional JVMTI `libweft_alloc_audit.so`.
+- **Zero-Snapshot `WeftCanvasNode` (`weft-compose`):** `Modifier.weftCanvas` driven by `Choreographer.FrameCallback` + `DrawModifierNode.invalidateDraw()`, paired with batched `drawVertices` + `drawAtlas` rendering, `FrameMetrics` freshness tracking, ADPF hint sessions, and multi-run/stress/soak support in `WeftBenchApp` + `profile_adb.sh`.
+
 ## [0.2.1] - 2026-12-07
 
 ### Added

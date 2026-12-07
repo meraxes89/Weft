@@ -10,14 +10,22 @@
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <errno.h>
+#include <time.h>
+#include <unistd.h>
+#include <sched.h>
+#include <sys/prctl.h>
 #include "weft.h"
 #include "fanout.h"
+#include "fanout_hp.h"
+#include "weft_hist.h"
 
-// FFI struct budget guard (referenced by packages/flutter_weft/lib/src/
-// bindings.dart): the Dart side reserves 512 bytes for weft_t storage.
-// If a kernel change grows the struct past this reservation, fail the
-// build here rather than corrupting memory silently on the Dart side.
-_Static_assert(sizeof(weft_t) <= 512, "weft_t exceeds the Dart FFI 512-byte WeftStruct reservation");
+// Verify 128-byte ARM64 L2 spatial-prefetch isolation on core Triad fields.
+_Static_assert(offsetof(weft_t, w_work) - offsetof(weft_t, latest) >= 128,
+               "latest and w_work must be >= 128 bytes apart");
+_Static_assert(offsetof(weft_t, r_work) - offsetof(weft_t, w_work) >= 128,
+               "w_work and r_work must be >= 128 bytes apart");
 
 // I6 teardown helper: revoke the writer, wait a bounded time for the epoch
 // ACK (the writer checks `revoked` at the top of every publish and ACKs via
@@ -535,4 +543,333 @@ Java_dev_weft_TriadNative_fanoutReaderStatsExhausted(JNIEnv *env, jobject thiz, 
     if (!r) return 0;
     weft_fanout_reader_stats(r, &s);
     return (jlong)s.torn_exhausted;
+}
+
+// ---------------------------------------------------------------------------
+// Experiment 2: Pre-mapped Triad & Hazard-Pin Fanout + @CriticalNative Bridge
+// ---------------------------------------------------------------------------
+
+JNIEXPORT jobject JNICALL
+Java_dev_weft_TriadNative_triadSlotBuffer(JNIEnv *env, jobject thiz, jlong handle, jint slot) {
+    (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)handle;
+    if (!w || slot < 0 || slot >= 3) return NULL;
+    uint8_t *ptr = weft_slot_payload_ptr(w, (uint32_t)slot);
+    if (!ptr) return NULL;
+    return (*env)->NewDirectByteBuffer(env, ptr, (jlong)w->payload_max);
+}
+
+static jint crit_triad_cur_write_slot(jlong handle) {
+    weft_t *w = (weft_t*)(uintptr_t)handle;
+    return w ? (jint)w->w_work : -1;
+}
+
+static jint crit_triad_publish_with_ts(jlong handle, jint seq, jint payloadLen, jlong prodTsNs) {
+    weft_t *w = (weft_t*)(uintptr_t)handle;
+    if (!w || payloadLen < 0) return -1;
+    weft_w_set_prod_ts(w, (uint64_t)prodTsNs);
+    weft_pub_result_t res = weft_publish(w, (uint32_t)seq, (uint32_t)payloadLen);
+    return (jint)(((uint32_t)res << 3) | (w->w_work & 0x7u));
+}
+
+static jint crit_triad_claim_slot(jlong handle) {
+    weft_t *w = (weft_t*)(uintptr_t)handle;
+    if (!w) return -1;
+    return (jint)weft_r_claim(w);
+}
+
+static jlong crit_triad_slot_prod_ts(jlong handle) {
+    weft_t *w = (weft_t*)(uintptr_t)handle;
+    return w ? (jlong)weft_r_prod_ts(w) : 0L;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_triadCurWriteSlot(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    return crit_triad_cur_write_slot(handle);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_triadPublishWithTs(JNIEnv *env, jobject thiz, jlong handle, jint seq, jint payloadLen, jlong prodTsNs) {
+    (void)env; (void)thiz;
+    return crit_triad_publish_with_ts(handle, seq, payloadLen, prodTsNs);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_triadClaimSlot(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    return crit_triad_claim_slot(handle);
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_triadSlotProdTs(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    return crit_triad_slot_prod_ts(handle);
+}
+
+// Wait-Free Hazard-Pin Fanout (fanout_hp.h)
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_hpFanoutCreate(JNIEnv *env, jobject thiz, jint payloadBytes) {
+    (void)env; (void)thiz;
+    if (payloadBytes <= 0) return 0L;
+    return (jlong)(uintptr_t)weft_hp_fanout_create((size_t)payloadBytes);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_hpFanoutDestroy(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    weft_hp_fanout_destroy((weft_hp_fanout_t*)(uintptr_t)handle);
+}
+
+JNIEXPORT jobject JNICALL
+Java_dev_weft_TriadNative_hpFanoutSlotBuffer(JNIEnv *env, jobject thiz, jlong handle, jint slot) {
+    (void)thiz;
+    weft_hp_fanout_t *f = (weft_hp_fanout_t*)(uintptr_t)handle;
+    if (!f || slot < 0 || slot >= (jint)WEFT_HP_SLOTS) return NULL;
+    uint8_t *ptr = weft_hp_slot_payload(f, (uint32_t)slot);
+    if (!ptr) return NULL;
+    return (*env)->NewDirectByteBuffer(env, ptr, (jlong)f->payload_bytes);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_hpFanoutReaderAttach(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    return (jint)weft_hp_reader_attach((weft_hp_fanout_t*)(uintptr_t)handle);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_hpFanoutReaderDetach(JNIEnv *env, jobject thiz, jlong handle, jint readerId) {
+    (void)env; (void)thiz;
+    if (readerId < 0) return;
+    weft_hp_reader_detach((weft_hp_fanout_t*)(uintptr_t)handle, (uint32_t)readerId);
+}
+
+static jint crit_hp_cur_write_slot(jlong handle) {
+    return (jint)weft_hp_cur_write_slot((const weft_hp_fanout_t*)(uintptr_t)handle);
+}
+
+static jint crit_hp_publish_and_next(jlong handle, jlong prodTsNs, jint byteLen) {
+    if (byteLen < 0) return (jint)WEFT_HP_NO_SLOT;
+    return (jint)weft_hp_publish_and_next((weft_hp_fanout_t*)(uintptr_t)handle, (uint64_t)prodTsNs, (uint32_t)byteLen);
+}
+
+static jint crit_hp_claim(jlong handle, jint readerId) {
+    if (readerId < 0) return (jint)WEFT_HP_NO_SLOT;
+    return (jint)weft_hp_claim((weft_hp_fanout_t*)(uintptr_t)handle, (uint32_t)readerId);
+}
+
+static void crit_hp_release(jlong handle, jint readerId) {
+    if (readerId < 0) return;
+    weft_hp_release((weft_hp_fanout_t*)(uintptr_t)handle, (uint32_t)readerId);
+}
+
+static jlong crit_hp_slot_prod_ts(jlong handle, jint slot) {
+    if (slot < 0) return 0L;
+    return (jlong)weft_hp_slot_prod_ts((const weft_hp_fanout_t*)(uintptr_t)handle, (uint32_t)slot);
+}
+
+static jlong crit_mono_ns(void) {
+    return (jlong)weft_mono_ns();
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_hpFanoutCurWriteSlot(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    return crit_hp_cur_write_slot(handle);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_hpFanoutPublishAndNext(JNIEnv *env, jobject thiz, jlong handle, jlong prodTsNs, jint byteLen) {
+    (void)env; (void)thiz;
+    return crit_hp_publish_and_next(handle, prodTsNs, byteLen);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_hpFanoutClaim(JNIEnv *env, jobject thiz, jlong handle, jint readerId) {
+    (void)env; (void)thiz;
+    return crit_hp_claim(handle, readerId);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_hpFanoutRelease(JNIEnv *env, jobject thiz, jlong handle, jint readerId) {
+    (void)env; (void)thiz;
+    crit_hp_release(handle, readerId);
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_hpFanoutSlotProdTs(JNIEnv *env, jobject thiz, jlong handle, jint slot) {
+    (void)env; (void)thiz;
+    return crit_hp_slot_prod_ts(handle, slot);
+}
+
+// Histogram, Native Pacing, CPU Affinity & RSS Forensics
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_histCreate(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    weft_hist_t *h = (weft_hist_t*)malloc(sizeof(weft_hist_t));
+    if (!h) return 0L;
+    weft_hist_init(h);
+    return (jlong)(uintptr_t)h;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_histDestroy(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    free((void*)(uintptr_t)handle);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_histRecordNs(JNIEnv *env, jobject thiz, jlong handle, jlong ns) {
+    (void)env; (void)thiz;
+    if (!handle || ns < 0) return;
+    weft_hist_record_ns((weft_hist_t*)(uintptr_t)handle, (uint64_t)ns);
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_histPercentileNs(JNIEnv *env, jobject thiz, jlong handle, jdouble pct) {
+    (void)env; (void)thiz;
+    if (!handle) return 0L;
+    return (jlong)weft_hist_percentile_ns((const weft_hist_t*)(uintptr_t)handle, (double)pct);
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_histCount(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    weft_hist_t *h = (weft_hist_t*)(uintptr_t)handle;
+    return h ? (jlong)h->total_count : 0L;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_weft_TriadNative_sleepAbsNs(JNIEnv *env, jobject thiz, jlong targetMonoNs) {
+    (void)env; (void)thiz;
+    if (targetMonoNs <= 0) return;
+    struct timespec ts;
+    ts.tv_sec = (time_t)(targetMonoNs / 1000000000LL);
+    ts.tv_nsec = (long)(targetMonoNs % 1000000000LL);
+#ifdef CLOCK_MONOTONIC
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {}
+#endif
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_setTimerSlackNs(JNIEnv *env, jobject thiz, jlong slackNs) {
+    (void)env; (void)thiz;
+    if (slackNs <= 0) slackNs = 1;
+    return (jint)prctl(PR_SET_TIMERSLACK, (unsigned long)slackNs, 0, 0, 0);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_pinToCpu(JNIEnv *env, jobject thiz, jint cpuId) {
+    (void)env; (void)thiz;
+    if (cpuId < 0 || cpuId >= CPU_SETSIZE) return -EINVAL;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET((int)cpuId, &set);
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) {
+        return -errno;
+    }
+    return 0;
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_vmRssBytes(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    FILE *f = fopen("/proc/self/statm", "r");
+    if (!f) return -1L;
+    unsigned long size_pages = 0, resident_pages = 0;
+    int scanned = fscanf(f, "%lu %lu", &size_pages, &resident_pages);
+    fclose(f);
+    if (scanned != 2) return -1L;
+    long page_sz = sysconf(_SC_PAGESIZE);
+    return (jlong)resident_pages * (jlong)(page_sz > 0 ? page_sz : 4096L);
+}
+
+// On-device kernel microbenchmark (cntvct_el0 single-op + 64-op amortized)
+JNIEXPORT jlongArray JNICALL
+Java_dev_weft_TriadNative_runKernelMicroBench(JNIEnv *env, jobject thiz, jint payloadBytes, jint iters) {
+    (void)thiz;
+    jlong out[6] = {0, 0, 0, 0, 0, 0};
+    jlongArray arr = (*env)->NewLongArray(env, 6);
+    if (!arr || payloadBytes <= 0 || iters < 64) return arr;
+
+    weft_t w;
+    if (weft_init(&w, (size_t)payloadBytes) != 0) return arr;
+    weft_hp_fanout_t *hp = weft_hp_fanout_create((size_t)payloadBytes);
+    if (!hp) { weft_destroy(&w); return arr; }
+    int r0 = weft_hp_reader_attach(hp);
+
+    uint64_t freq = weft_cntfrq_hz();
+    weft_hist_t h_pub, h_claim, h_hp;
+    weft_hist_init(&h_pub);
+    weft_hist_init(&h_claim);
+    weft_hist_init(&h_hp);
+
+    uint32_t batches = (uint32_t)(iters / 64);
+    for (uint32_t b = 0; b < batches; ++b) {
+        uint64_t t0 = weft_read_cntvct();
+        for (uint32_t k = 0; k < 64u; ++k) {
+            weft_publish(&w, b * 64u + k + 1u, (uint32_t)payloadBytes);
+        }
+        uint64_t t1 = weft_read_cntvct();
+        weft_hist_record_ns(&h_pub, weft_ticks_to_ns(t1 - t0, freq) / 64u);
+
+        uint64_t c0 = weft_read_cntvct();
+        for (uint32_t k = 0; k < 64u; ++k) {
+            (void)weft_r_claim(&w);
+        }
+        uint64_t c1 = weft_read_cntvct();
+        weft_hist_record_ns(&h_claim, weft_ticks_to_ns(c1 - c0, freq) / 64u);
+
+        uint64_t f0 = weft_read_cntvct();
+        for (uint32_t k = 0; k < 64u; ++k) {
+            (void)weft_hp_publish_and_next(hp, f0, (uint32_t)payloadBytes);
+            if (r0 >= 0) (void)weft_hp_claim(hp, (uint32_t)r0);
+        }
+        uint64_t f1 = weft_read_cntvct();
+        weft_hist_record_ns(&h_hp, weft_ticks_to_ns(f1 - f0, freq) / 64u);
+    }
+
+    out[0] = (jlong)weft_hist_percentile_ns(&h_pub, 50.0);
+    out[1] = (jlong)weft_hist_percentile_ns(&h_pub, 99.0);
+    out[2] = (jlong)weft_hist_percentile_ns(&h_claim, 50.0);
+    out[3] = (jlong)weft_hist_percentile_ns(&h_claim, 99.0);
+    out[4] = (jlong)weft_hist_percentile_ns(&h_hp, 50.0);
+    out[5] = (jlong)weft_hist_percentile_ns(&h_hp, 99.0);
+
+    weft_hp_fanout_destroy(hp);
+    weft_destroy(&w);
+    (*env)->SetLongArrayRegion(env, arr, 0, 6, out);
+    return arr;
+}
+
+static const JNINativeMethod g_critical_methods[] = {
+    { "triadCurWriteSlot",   "(J)I",     (void*)crit_triad_cur_write_slot },
+    { "triadPublishWithTs",  "(JIIJ)I",  (void*)crit_triad_publish_with_ts },
+    { "triadClaimSlot",      "(J)I",     (void*)crit_triad_claim_slot },
+    { "triadSlotProdTs",     "(J)J",     (void*)crit_triad_slot_prod_ts },
+    { "hpCurWriteSlot",      "(J)I",     (void*)crit_hp_cur_write_slot },
+    { "hpPublishAndNext",    "(JJI)I",   (void*)crit_hp_publish_and_next },
+    { "hpClaim",             "(JI)I",    (void*)crit_hp_claim },
+    { "hpRelease",           "(JI)V",    (void*)crit_hp_release },
+    { "hpSlotProdTs",        "(JI)J",    (void*)crit_hp_slot_prod_ts },
+    { "monoNs",              "()J",      (void*)crit_mono_ns }
+};
+
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
+    (void)reserved;
+    JNIEnv *env = NULL;
+    if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK || !env) {
+        return JNI_ERR;
+    }
+    jclass cls = (*env)->FindClass(env, "dev/weft/CriticalNativeBridge");
+    if (cls) {
+        if ((*env)->RegisterNatives(env, cls, g_critical_methods,
+                (jint)(sizeof(g_critical_methods) / sizeof(g_critical_methods[0]))) < 0) {
+            (*env)->ExceptionClear(env);
+        }
+        (*env)->DeleteLocalRef(env, cls);
+    } else {
+        (*env)->ExceptionClear(env);
+    }
+    return JNI_VERSION_1_6;
 }

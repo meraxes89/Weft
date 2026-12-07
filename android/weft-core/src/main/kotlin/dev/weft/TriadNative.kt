@@ -183,4 +183,40 @@ internal object TriadNative {
             0L
         }
     }
+
+    // --- Experiment 2: Pre-mapped Triad & Hazard-Pin Fanout + Histograms ---
+    external fun triadSlotBuffer(handle: Long, slot: Int): ByteBuffer?
+    external fun triadCurWriteSlot(handle: Long): Int
+    external fun triadPublishWithTs(handle: Long, seq: Int, payloadLen: Int, prodTsNs: Long): Int
+    external fun triadClaimSlot(handle: Long): Int
+    external fun triadSlotProdTs(handle: Long): Long
+
+    external fun hpFanoutCreate(payloadBytes: Int): Long
+    external fun hpFanoutDestroy(handle: Long)
+    external fun hpFanoutSlotBuffer(handle: Long, slot: Int): ByteBuffer?
+    external fun hpFanoutReaderAttach(handle: Long): Int
+    external fun hpFanoutReaderDetach(handle: Long, readerId: Int)
+    external fun hpFanoutCurWriteSlot(handle: Long): Int
+    external fun hpFanoutPublishAndNext(handle: Long, prodTsNs: Long, byteLen: Int): Int
+    external fun hpFanoutClaim(handle: Long, readerId: Int): Int
+    external fun hpFanoutRelease(handle: Long, readerId: Int)
+    external fun hpFanoutSlotProdTs(handle: Long, slot: Int): Long
+
+    external fun histCreate(): Long
+    external fun histDestroy(handle: Long)
+    external fun histRecordNs(handle: Long, ns: Long)
+    external fun histPercentileNs(handle: Long, pct: Double): Long
+    external fun histCount(handle: Long): Long
+
+    external fun sleepAbsNs(targetMonoNs: Long)
+    external fun setTimerSlackNs(slackNs: Long): Int
+    external fun pinToCpu(cpuId: Int): Int
+    external fun vmRssBytes(): Long
+    external fun runKernelMicroBench(payloadBytes: Int, iters: Int): LongArray
+
+    // Optional JVMTI alloc-audit entrypoints (libweft_alloc_audit.so)
+    external fun allocAuditReset(armed: Boolean)
+    external fun allocAuditHotCount(): Long
+    external fun allocAuditHotBytes(): Long
+    external fun allocAuditGcNoiseBytes(): Long
 }

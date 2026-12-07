@@ -1,5 +1,8 @@
 package dev.weft.bench
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
 import android.os.Trace
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,14 +37,17 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.weft.compose.ReattachPolicy
 import dev.weft.compose.WeftHeddle
+import dev.weft.compose.weftCanvas
 import dev.weft.compose.weftDraw
 import dev.weft.compose.weftDrawWords
 import kotlinx.coroutines.isActive
+import java.nio.FloatBuffer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -149,8 +155,137 @@ fun BaselineTreePane(session: BenchSession, label: String, modifier: Modifier = 
     }
 }
 
+private class BatchedWeftGeometry(accentColor: Color) {
+    private val bars = 64
+    private val dots = 32
+    private val barVerts = FloatArray(bars * 4 * 2)
+    private val barColors = IntArray(bars * 4)
+    private val barIndices = ShortArray(bars * 6)
+    private val dotXforms = FloatArray(dots * 4)
+    private val dotTex = FloatArray(dots * 4)
+    private val dotColors = IntArray(dots)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val atlas: Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+
+    init {
+        val barArgb = accentColor.copy(alpha = 0.8f).toArgb()
+        for (i in 0 until bars) {
+            val vBase = i * 4
+            val iBase = i * 6
+            barIndices[iBase] = vBase.toShort()
+            barIndices[iBase + 1] = (vBase + 1).toShort()
+            barIndices[iBase + 2] = (vBase + 2).toShort()
+            barIndices[iBase + 3] = vBase.toShort()
+            barIndices[iBase + 4] = (vBase + 2).toShort()
+            barIndices[iBase + 5] = (vBase + 3).toShort()
+            barColors[vBase] = barArgb
+            barColors[vBase + 1] = barArgb
+            barColors[vBase + 2] = barArgb
+            barColors[vBase + 3] = barArgb
+        }
+
+        val c = AndroidCanvas(atlas)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+        c.drawCircle(32f, 32f, 28f, p)
+
+        val dotArgb = accentColor.toArgb()
+        for (i in 0 until dots) {
+            dotTex[i * 4] = 0f
+            dotTex[i * 4 + 1] = 0f
+            dotTex[i * 4 + 2] = 64f
+            dotTex[i * 4 + 3] = 64f
+            dotColors[i] = dotArgb
+        }
+    }
+
+    fun draw(canvas: AndroidCanvas, floats: FloatBuffer, width: Float, height: Float) {
+        val cap = floats.capacity()
+        if (cap <= 0 || width <= 0f || height <= 0f) return
+
+        // 1. 64 spectrum bars in one drawVertices(TRIANGLES) call
+        val barW = width / bars
+        val maxBarH = height * 0.42f
+        for (i in 0 until bars) {
+            val v = floats.get(i % cap).coerceIn(0.05f, 1.0f)
+            val bh = v * maxBarH
+            val x0 = i * barW
+            val x1 = x0 + (barW - 1f).coerceAtLeast(1f)
+            val y0 = height - bh
+            val y1 = height
+            val idx = i * 8
+            barVerts[idx] = x0; barVerts[idx + 1] = y0
+            barVerts[idx + 2] = x1; barVerts[idx + 3] = y0
+            barVerts[idx + 4] = x1; barVerts[idx + 5] = y1
+            barVerts[idx + 6] = x0; barVerts[idx + 7] = y1
+        }
+        canvas.drawVertices(
+            AndroidCanvas.VertexMode.TRIANGLES,
+            barVerts.size,
+            barVerts, 0,
+            null, 0,
+            barColors, 0,
+            barIndices, 0,
+            barIndices.size,
+            paint
+        )
+
+        // 2. 32 orbital dots in one drawAtlas call
+        val cx = width * 0.5f
+        val cy = height * 0.34f
+        val maxR = minOf(width, height) * 0.24f
+        for (i in 0 until dots) {
+            val v = floats.get((64 + i) % cap).coerceIn(0f, 1f)
+            val angle = (i.toFloat() / dots) * 2f * PI.toFloat() + v * 1.5f
+            val r = maxR * (0.35f + 0.65f * v)
+            val px = cx + cos(angle) * r
+            val py = cy + sin(angle) * r
+            val sc = (0.7f + v * 0.7f) * 0.22f
+            val xBase = i * 4
+            dotXforms[xBase] = sc
+            dotXforms[xBase + 1] = 0f
+            dotXforms[xBase + 2] = px - 32f * sc
+            dotXforms[xBase + 3] = py - 32f * sc
+        }
+        canvas.drawAtlas(
+            atlas,
+            dotXforms, 0,
+            dotTex, 0,
+            dotColors, 0,
+            dots,
+            null,
+            android.graphics.BlendMode.MODULATE,
+            paint
+        )
+    }
+}
+
 @Composable
 fun WeftLayerPane(session: BenchSession, label: String, modifier: Modifier = Modifier) {
+    val accent = Color(0xFF26C6DA)
+    val channel = session.triadSlotChannel
+
+    SideEffect {
+        session.counters.weftRecomps.incrementAndGet()
+    }
+
+    if (channel != null) {
+        val geom = remember(accent) { BatchedWeftGeometry(accent) }
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(8.dp)
+                .weftCanvas(channel, session.freshnessRing) { canvas, floats, _, w, h ->
+                    Trace.beginSection("WeftLayer::drawVerticesAtlas")
+                    session.counters.weftDraws.incrementAndGet()
+                    geom.draw(canvas, floats, w, h)
+                    Trace.endSection()
+                }
+        ) {
+            PaneBadge(label, accent)
+        }
+        return
+    }
+
     val heddle = remember(session) {
         WeftHeddle(session.steward, session.weft, ReattachPolicy.PRESERVE_HELD)
     }
@@ -165,13 +300,7 @@ fun WeftLayerPane(session: BenchSession, label: String, modifier: Modifier = Mod
         }
     }
 
-    SideEffect {
-        session.counters.weftRecomps.incrementAndGet()
-    }
-
-    val accent = Color(0xFF26C6DA)
-
-    // Claim once per frame at the container's draw phase (zero recomposition, zero layout)
+    // Fallback when native libweft_core.so is unavailable
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -312,16 +441,37 @@ fun WeftBufPane(session: BenchSession, label: String, modifier: Modifier = Modif
 
 @Composable
 fun WeftFanoutPane(session: BenchSession, label: String, modifier: Modifier = Modifier) {
+    val accent = Color(0xFFAB47BC)
+    val hpReader = session.hpUiReader
+
+    SideEffect {
+        session.counters.weftRecomps.incrementAndGet()
+    }
+
+    if (hpReader != null) {
+        val geom = remember(accent) { BatchedWeftGeometry(accent) }
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(8.dp)
+                .weftCanvas(hpReader, session.freshnessRing) { canvas, floats, _, w, h ->
+                    Trace.beginSection("WeftFanout::hpDraw")
+                    session.counters.weftDraws.incrementAndGet()
+                    geom.draw(canvas, floats, w, h)
+                    Trace.endSection()
+                }
+        ) {
+            PaneBadge(label, accent)
+        }
+        return
+    }
+
     var vsyncTick by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(session) {
         while (isActive) {
             withFrameNanos { nanos -> vsyncTick = nanos }
         }
-    }
-
-    SideEffect {
-        session.counters.weftRecomps.incrementAndGet()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -335,12 +485,12 @@ fun WeftFanoutPane(session: BenchSession, label: String, modifier: Modifier = Mo
             session.counters.fanoutDrops.addAndGet(claim.dropped)
             drawBenchmarkScene(
                 count = words.size,
-                accent = Color(0xFFAB47BC),
+                accent = accent,
                 readFloat = { idx -> java.lang.Float.intBitsToFloat(words[idx]) }
             )
             Trace.endSection()
         }
-        PaneBadge(label, Color(0xFFAB47BC))
+        PaneBadge(label, accent)
     }
 }
 
