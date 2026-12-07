@@ -9,8 +9,8 @@ javaPlatform {
 
 dependencies {
     constraints {
-        api("dev.weft:weft-core:0.2.0")
-        api("dev.weft:weft-compose:0.2.0")
+        api("dev.weft:weft-core:0.2.1")
+        api("dev.weft:weft-compose:0.2.1")
     }
 }
 
@@ -20,7 +20,7 @@ publishing {
             from(components["javaPlatform"])
             groupId = "dev.weft"
             artifactId = "weft-bom"
-            version = "0.2.0"
+            version = "0.2.1"
         }
     }
     repositories {
