@@ -230,6 +230,7 @@ class WeftNativeHist : AutoCloseable {
 }
 
 object WeftNativeSys {
+    val isNativeLoaded: Boolean get() = TriadNative.isLoaded
     private val useCritical = Build.VERSION.SDK_INT >= 34 && TriadNative.isLoaded
 
     fun monoNs(): Long =

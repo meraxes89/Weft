@@ -161,11 +161,19 @@ private class BatchedWeftGeometry(accentColor: Color) {
     private val barVerts = FloatArray(bars * 4 * 2)
     private val barColors = IntArray(bars * 4)
     private val barIndices = ShortArray(bars * 6)
-    private val dotXforms = FloatArray(dots * 4)
-    private val dotTex = FloatArray(dots * 4)
-    private val dotColors = IntArray(dots)
+    private val dotVerts = FloatArray(dots * 4 * 2)
+    private val dotTex = FloatArray(dots * 4 * 2)
+    private val dotColors = IntArray(dots * 4)
+    private val dotIndices = ShortArray(dots * 6)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val atlas: Bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = android.graphics.BitmapShader(
+            atlas,
+            android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP
+        )
+    }
 
     init {
         val barArgb = accentColor.copy(alpha = 0.8f).toArgb()
@@ -190,11 +198,23 @@ private class BatchedWeftGeometry(accentColor: Color) {
 
         val dotArgb = accentColor.toArgb()
         for (i in 0 until dots) {
-            dotTex[i * 4] = 0f
-            dotTex[i * 4 + 1] = 0f
-            dotTex[i * 4 + 2] = 64f
-            dotTex[i * 4 + 3] = 64f
-            dotColors[i] = dotArgb
+            val vBase = i * 4
+            val iBase = i * 6
+            dotIndices[iBase] = vBase.toShort()
+            dotIndices[iBase + 1] = (vBase + 1).toShort()
+            dotIndices[iBase + 2] = (vBase + 2).toShort()
+            dotIndices[iBase + 3] = vBase.toShort()
+            dotIndices[iBase + 4] = (vBase + 2).toShort()
+            dotIndices[iBase + 5] = (vBase + 3).toShort()
+            dotColors[vBase] = dotArgb
+            dotColors[vBase + 1] = dotArgb
+            dotColors[vBase + 2] = dotArgb
+            dotColors[vBase + 3] = dotArgb
+            val tBase = i * 8
+            dotTex[tBase] = 0f; dotTex[tBase + 1] = 0f
+            dotTex[tBase + 2] = 64f; dotTex[tBase + 3] = 0f
+            dotTex[tBase + 4] = 64f; dotTex[tBase + 5] = 64f
+            dotTex[tBase + 6] = 0f; dotTex[tBase + 7] = 64f
         }
     }
 
@@ -229,7 +249,7 @@ private class BatchedWeftGeometry(accentColor: Color) {
             paint
         )
 
-        // 2. 32 orbital dots in one drawAtlas call
+        // 2. 32 orbital dots in one batched drawVertices(TRIANGLES) call using 64x64 SDF atlas
         val cx = width * 0.5f
         val cy = height * 0.34f
         val maxR = minOf(width, height) * 0.24f
@@ -239,22 +259,22 @@ private class BatchedWeftGeometry(accentColor: Color) {
             val r = maxR * (0.35f + 0.65f * v)
             val px = cx + cos(angle) * r
             val py = cy + sin(angle) * r
-            val sc = (0.7f + v * 0.7f) * 0.22f
-            val xBase = i * 4
-            dotXforms[xBase] = sc
-            dotXforms[xBase + 1] = 0f
-            dotXforms[xBase + 2] = px - 32f * sc
-            dotXforms[xBase + 3] = py - 32f * sc
+            val half = (0.7f + v * 0.7f) * 7.0f
+            val idx = i * 8
+            dotVerts[idx] = px - half; dotVerts[idx + 1] = py - half
+            dotVerts[idx + 2] = px + half; dotVerts[idx + 3] = py - half
+            dotVerts[idx + 4] = px + half; dotVerts[idx + 5] = py + half
+            dotVerts[idx + 6] = px - half; dotVerts[idx + 7] = py + half
         }
-        canvas.drawAtlas(
-            atlas,
-            dotXforms, 0,
+        canvas.drawVertices(
+            AndroidCanvas.VertexMode.TRIANGLES,
+            dotVerts.size,
+            dotVerts, 0,
             dotTex, 0,
             dotColors, 0,
-            dots,
-            null,
-            android.graphics.BlendMode.MODULATE,
-            paint
+            dotIndices, 0,
+            dotIndices.size,
+            dotPaint
         )
     }
 }
