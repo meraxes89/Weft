@@ -164,6 +164,7 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
     fun claim(): Int {
         if (nativeHandle != 0L) {
             TriadNative.weftRead(nativeHandle, nativeReadBuf!!)
+            nativeReadBuf.clear()
             return 0
         }
         val r = rWork
@@ -174,15 +175,26 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
     }
 
     /// Read envelope seq of the reader's held buffer (live).
-    fun rSeq(): Int = buffers[rWork].getInt(8)
-    fun rMagic(): Int = buffers[rWork].getInt(0)
-    fun rPayloadLen(): Int = buffers[rWork].getInt(12)
-    fun rCanary(): Long = buffers[rWork].getLong(bufSize - 8)
+    fun rSeq(): Int =
+        if (nativeHandle != 0L) TriadNative.weftReaderSeq(nativeHandle) else buffers[rWork].getInt(8)
+    fun rMagic(): Int =
+        if (nativeHandle != 0L) TriadNative.weftReaderMagic(nativeHandle) else buffers[rWork].getInt(0)
+    fun rPayloadLen(): Int =
+        if (nativeHandle != 0L) TriadNative.weftReaderPayloadLen(nativeHandle) else buffers[rWork].getInt(12)
+    fun rCanary(): Long =
+        if (nativeHandle != 0L) TriadNative.weftReaderSeq(nativeHandle).toLong() else buffers[rWork].getLong(bufSize - 8)
 
     /// Read LIVE held-buffer bytes at call time (A3).
     /// Uses duplicate() so the shared ByteBuffer's position is never mutated
     /// (a reader-thread race in earlier revisions — see PORTS.md §1).
     fun rReadSlice(dst: ByteArray, offset: Int): Int {
+        if (nativeHandle != 0L) {
+            if (offset < 16 || offset >= 16 + payloadMax) return 0
+            val pOff = offset - 16
+            val n = minOf(dst.size, payloadMax - pOff)
+            nativeReadBuf!!.duplicate().apply { position(pOff) }.get(dst, 0, n)
+            return n
+        }
         if (offset >= bufSize) return 0
         val n = minOf(dst.size, bufSize - offset)
         buffers[rWork].duplicate().apply { position(offset) }.get(dst, 0, n)
@@ -208,6 +220,10 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
             "payloadOffset out of range: $payloadOffset"
         }
         if (nativeHandle != 0L) {
+            if (payloadOffset == 0) {
+                nativeReadBuf!!.clear()
+                return nativeReadBuf
+            }
             return nativeReadBuf!!.duplicate().apply { position(payloadOffset) }
                 .slice().order(ByteOrder.LITTLE_ENDIAN)
         }
@@ -260,6 +276,9 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
     }
 
     fun reclaim(preRevokeEpoch: Int, timeoutMs: Int): Boolean {
+        if (nativeHandle != 0L) {
+            return TriadNative.weftReclaim(nativeHandle, preRevokeEpoch, timeoutMs)
+        }
         // TIER4 §4 (issue #19): effective bound = min(timeoutMs, ceiling).
         // Ceiling 0 disables itself. Timeouts are counted, never silent; the
         // caller must NOT poison/free after false (the writer has not ACKed).
@@ -288,19 +307,36 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
         if (nativeHandle != 0L) TriadNative.weftPublishCount(nativeHandle) else tPublish.get()
     fun tClaimCount(): Long =
         if (nativeHandle != 0L) TriadNative.weftReadCount(nativeHandle) else tClaim.get()
-    fun tDropCount(): Long = tDrop.get()
-    fun tInvalidCount(): Long = tInvalid.get()
-    fun epochVal(): Int = epoch.get()
+    fun tDropCount(): Long =
+        if (nativeHandle != 0L) TriadNative.weftDropCount(nativeHandle) else tDrop.get()
+    fun tInvalidCount(): Long =
+        if (nativeHandle != 0L) TriadNative.weftInvalidCount(nativeHandle) else tInvalid.get()
+    fun epochVal(): Int =
+        if (nativeHandle != 0L) TriadNative.weftEpoch(nativeHandle) else epoch.get()
     /// Destroy: free resources (JVM GC handles it, but explicit destroy for API parity with C kernel).
     fun destroy() {
         // JVM GC handles buffer deallocation; this is a no-op for API parity.
         // The Steward handles the real lifecycle via releaseAll().
     }
-    fun isRevoked(): Boolean = revoked.get()
+    fun isRevoked(): Boolean =
+        if (nativeHandle != 0L) TriadNative.weftIsRevoked(nativeHandle) else revoked.get()
 
     // --- Debug view (WO-P2 T1 mirror) ---
     fun debugState(): WeftDebugView {
         val v = WeftDebugView()
+        if (nativeHandle != 0L) {
+            v.revoked = TriadNative.weftIsRevoked(nativeHandle)
+            v.epoch = TriadNative.weftEpoch(nativeHandle)
+            v.tPublish = TriadNative.weftPublishCount(nativeHandle)
+            v.tClaim = TriadNative.weftReadCount(nativeHandle)
+            v.tDrop = TriadNative.weftDropCount(nativeHandle)
+            v.bufs[0].slotIdx = 0
+            v.bufs[0].owner = 2
+            v.bufs[0].seq = TriadNative.weftReaderSeq(nativeHandle)
+            v.bufs[0].payloadLen = TriadNative.weftReaderPayloadLen(nativeHandle)
+            v.bufs[1].slotIdx = 3
+            return v
+        }
         v.latest = latest.get()
         v.wWork = wWork
         v.rWork = rWork

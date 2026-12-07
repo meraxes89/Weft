@@ -8,11 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Wired `Steward` and `Weft` to `TriadNative` when `libweft_core.so` is loaded (using off-heap C11 triple buffers and pre-allocated `DirectByteBuffer`).
-- Added `.github/workflows/emulator.yml` for API 35 `connectedDebugAndroidTest` runs (`workflow_dispatch` + nightly).
+- Wired `Steward` and `Weft` to `TriadNative` when `libweft_core.so` is loaded (using off-heap C11 triple buffers and pre-allocated `DirectByteBuffer`), including native `rSeq()`, `rMagic()`, `rPayloadLen()`, `rCanary()`, `reclaim()`, `epochVal()`, `isRevoked()`, and `debugState()`.
+- Added `weftDrawWords` zero-allocation Compose draw modifier and upgraded `sample-app` `MainActivity` with multi-mode Compose visuals (`Orbit`/`Pulse`/`Wave`), live native backend/telemetry HUD, and `SampleAppEndToEndTest` Compose UI instrumented test.
+- Added `.github/workflows/emulator.yml` for API 35 `connectedDebugAndroidTest` runs (PRs touching `core/c/**` or `android/**`, `workflow_dispatch`, and nightly).
 - Added GitHub Packages Maven publishing (`dev.weft:weft-core`, `dev.weft:weft-compose`, `dev.weft:weft-bom`) to `release.yml`.
 
 ### Fixed
+- Eliminated per-frame `DirectByteBuffer` wrapper allocation in `Weft.rLiveBuf(0)` when backed by `TriadNative`.
 - Fixed `weft_jni.c` double-free when `weftRelease()` is called on a `steward`-owned handle before `stewardDestroy()`.
 
 ## [0.2.0] - 2026-12-07
