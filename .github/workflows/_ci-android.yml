@@ -39,11 +39,15 @@ jobs:
             core/c/weft.c core/c/fanout.c core/c/fanout_simd.c \
             -o /tmp/weft-jni/libweft_core.so
 
-      - name: Run unit tests and assemble release
+      - name: Run unit + JNI tests
         working-directory: android
+        env:
+          WEFT_NATIVE_LIB: /tmp/weft-jni/libweft_core.so
+          WEFT_REQUIRE_JNI: "true"
         run: |
           chmod +x gradlew
-          ./gradlew test assembleRelease \
-            -Dweft.native.dir=/tmp/weft-jni \
-            -Dweft.require.jni=true \
-            --stacktrace
+          ./gradlew test --stacktrace
+
+      - name: Assemble release AARs & APK
+        working-directory: android
+        run: ./gradlew assembleRelease --stacktrace

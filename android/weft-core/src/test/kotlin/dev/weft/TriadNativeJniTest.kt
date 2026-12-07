@@ -11,7 +11,11 @@ import java.nio.ByteOrder
 class TriadNativeJniTest {
 
     private fun ensureNativeOrSkip(): Boolean {
-        val required = System.getProperty("weft.require.jni") == "true"
+        val required = System.getenv("WEFT_REQUIRE_JNI") == "true"
+        val nativeLib = System.getenv("WEFT_NATIVE_LIB")
+        if (!nativeLib.isNullOrBlank()) {
+            System.load(nativeLib)
+        }
         return try {
             val h = TriadNative.stewardCreate()
             if (h != 0L) {
@@ -22,7 +26,7 @@ class TriadNativeJniTest {
                 false
             }
         } catch (t: UnsatisfiedLinkError) {
-            if (required) throw AssertionError("libweft_core not loaded when weft.require.jni=true", t)
+            if (required) throw AssertionError("libweft_core not loaded when WEFT_REQUIRE_JNI=true", t)
             false
         }
     }

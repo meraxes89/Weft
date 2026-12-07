@@ -53,14 +53,6 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
-        unitTests.all {
-            System.getProperty("weft.native.dir")?.let { dir ->
-                it.systemProperty("java.library.path", dir)
-            }
-            System.getProperty("weft.require.jni")?.let { req ->
-                it.systemProperty("weft.require.jni", req)
-            }
-        }
     }
 
     publishing {
