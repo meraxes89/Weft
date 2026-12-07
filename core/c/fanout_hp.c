@@ -97,8 +97,8 @@ uint32_t weft_hp_publish_and_next(weft_hp_fanout_t* f, uint64_t prod_ts_ns, uint
     const uint64_t next_seq = atomic_load_explicit(&f->pub_seq, memory_order_relaxed) + 1ULL;
     slot->seq = next_seq;
 
-    // 1. Release payload + metadata into pub_slot (single ARM64 STLR)
-    atomic_store_explicit(&f->pub_slot, published, memory_order_release);
+    // 1. Release payload + metadata into pub_slot (seq_cst for Dekker + TSan visibility)
+    atomic_store_explicit(&f->pub_slot, published, memory_order_seq_cst);
     atomic_store_explicit(&f->pub_seq, next_seq, memory_order_relaxed);
 
     // 2. Dekker fence: orders pub_slot store strictly before scanning reader pins
@@ -106,7 +106,7 @@ uint32_t weft_hp_publish_and_next(weft_hp_fanout_t* f, uint64_t prod_ts_ns, uint
 
     uint32_t used_mask = (1u << published);
     for (uint32_t r = 0; r < WEFT_HP_MAX_READERS; ++r) {
-        uint32_t pin = atomic_load_explicit(&f->readers[r].pinned_slot, memory_order_acquire);
+        uint32_t pin = atomic_load_explicit(&f->readers[r].pinned_slot, memory_order_seq_cst);
         if (pin < WEFT_HP_SLOTS) {
             used_mask |= (1u << pin);
         }
@@ -142,20 +142,21 @@ void weft_hp_reader_detach(weft_hp_fanout_t* f, uint32_t reader_id) {
 uint32_t weft_hp_claim(weft_hp_fanout_t* f, uint32_t reader_id) {
     if (!f || reader_id >= WEFT_HP_MAX_READERS) return WEFT_HP_NO_SLOT;
     _Atomic uint32_t* my_pin = &f->readers[reader_id].pinned_slot;
-    uint32_t s = atomic_load_explicit(&f->pub_slot, memory_order_acquire);
+    uint32_t s = atomic_load_explicit(&f->pub_slot, memory_order_seq_cst);
     if (s >= WEFT_HP_SLOTS) {
         return WEFT_HP_NO_SLOT;
     }
     for (;;) {
-        atomic_store_explicit(my_pin, s, memory_order_relaxed);
+        // seq_cst (release) orders any prior slot reads strictly before unpinning/repinning
+        atomic_store_explicit(my_pin, s, memory_order_seq_cst);
         atomic_thread_fence(memory_order_seq_cst); // Dekker pair with producer
-        uint32_t s2 = atomic_load_explicit(&f->pub_slot, memory_order_acquire);
+        uint32_t s2 = atomic_load_explicit(&f->pub_slot, memory_order_seq_cst);
         if (__builtin_expect(s2 == s, 1)) {
             return s;
         }
         s = s2;
         if (s >= WEFT_HP_SLOTS) {
-            atomic_store_explicit(my_pin, WEFT_HP_NO_SLOT, memory_order_relaxed);
+            atomic_store_explicit(my_pin, WEFT_HP_NO_SLOT, memory_order_seq_cst);
             return WEFT_HP_NO_SLOT;
         }
     }

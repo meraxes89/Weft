@@ -4,7 +4,12 @@
 // Counts VMObjectAlloc events on main, weft-producer, and weft-reader-*
 // while ignoring weft-gc-noise (the intentional ~32 MB/s GC noise thread).
 
+#if defined(__has_include) && __has_include(<jvmti.h>)
+#define WEFT_HAS_JVMTI 1
 #include <jvmti.h>
+#else
+#define WEFT_HAS_JVMTI 0
+#endif
 #include <jni.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -17,6 +22,7 @@ static _Atomic uint64_t g_hot_alloc_bytes = 0;
 static _Atomic uint64_t g_gc_noise_bytes  = 0;
 static _Atomic int      g_armed           = 0;
 
+#if WEFT_HAS_JVMTI
 static void JNICALL on_vm_object_alloc(
     jvmtiEnv* jvmti_env,
     JNIEnv* jni_env,
@@ -71,6 +77,13 @@ JNIEXPORT jint JNICALL Agent_OnAttach(JavaVM* vm, char* options, void* reserved)
     __android_log_print(ANDROID_LOG_INFO, "WeftAllocAudit", "JVMTI VMObjectAlloc agent attached");
     return JNI_OK;
 }
+#else
+JNIEXPORT jint JNICALL Agent_OnAttach(JavaVM* vm, char* options, void* reserved) {
+    (void)vm; (void)options; (void)reserved;
+    __android_log_print(ANDROID_LOG_WARN, "WeftAllocAudit", "Built without jvmti.h; alloc audit agent unavailable");
+    return JNI_ERR;
+}
+#endif
 
 JNIEXPORT void JNICALL Java_dev_weft_TriadNative_allocAuditReset(JNIEnv* env, jclass cls, jboolean armed) {
     (void)env; (void)cls;
