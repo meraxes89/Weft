@@ -51,6 +51,9 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
 
     val bufSize: Int = ((16 + payloadMax + 8 + 63) / 64) * 64
     val isNativeBacked: Boolean get() = nativeHandle != 0L
+    private val nativeWriteBuf: ByteBuffer? = if (nativeHandle != 0L) {
+        ByteBuffer.allocateDirect(payloadMax).order(ByteOrder.LITTLE_ENDIAN)
+    } else null
     private val nativeReadBuf: ByteBuffer? = if (nativeHandle != 0L) {
         ByteBuffer.allocateDirect(payloadMax).order(ByteOrder.LITTLE_ENDIAN)
     } else null
@@ -116,7 +119,7 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
     /// through this cursor match the C kernel's little-endian wire format.
     fun wBegin(): ByteBuffer {
         if (nativeHandle != 0L) {
-            return TriadNative.weftWriterBuffer(nativeHandle)!!.order(ByteOrder.LITTLE_ENDIAN)
+            return nativeWriteBuf!!
         }
         return buffers[wWork].duplicate().apply { position(16) }
             .slice().order(ByteOrder.LITTLE_ENDIAN)
@@ -126,7 +129,7 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
     /// Per 02 §2 + §6: revoked checked FIRST; exchange is THE atomic.
     fun publish(seq: Int, payloadLen: Int): PubResult {
         if (nativeHandle != 0L) {
-            return when (TriadNative.weftPublish(nativeHandle, null, payloadLen, seq)) {
+            return when (TriadNative.weftPublish(nativeHandle, nativeWriteBuf, payloadLen, seq)) {
                 0 -> PubResult.OK
                 1 -> PubResult.DROPPED_REVOKED
                 else -> PubResult.INVALID
