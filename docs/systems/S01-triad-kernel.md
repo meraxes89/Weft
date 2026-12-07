@@ -11,4 +11,5 @@ Single-writer, single-reader wait-free triple-buffer channel in C11 (`core/c/wef
 - **Bounded revocation:** `weft_revoke()` + `weft_reclaim()` uses `revoked` (`Release`/`Relaxed`) and `epoch` (`AcqRel`/`Acquire`) so memory is only freed after writer ACK or fails with `WEFT_RECLAIM_TIMEOUT`.
 
 ## Verification
-`core/c/litmus_runner.c` runs `L1-tear` through `L16-rapid-reclaim` under `-std=c11 -Wall -Wextra -Werror`, ASan+UBSan, and TSan (in CI).
+- `core/c/litmus_runner.c` runs `L1-tear` through `L16-rapid-reclaim` under `-std=c11 -Wall -Wextra -Werror`, ASan+UBSan, and TSan (in CI).
+- `core/c/weft_bench.c` (`make bench`) measures `weft_publish()` and `weft_r_claim()` p50/p99/p99.9 latency and throughput.

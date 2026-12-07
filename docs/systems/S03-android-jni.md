@@ -5,8 +5,8 @@ Exposes `core/c/weft.c`, `core/c/fanout.c`, and `core/c/fanout_simd.c` to Androi
 
 ## Sources
 - Native bridge: `android/weft-core/src/main/cpp/weft_jni.c` and `android/weft-core/src/main/cpp/CMakeLists.txt` (builds `libweft_core.so` for `arm64-v8a`, `armeabi-v7a`, `x86_64`).
-- Kotlin API: `android/weft-core/src/main/kotlin/dev/weft/` (`TriadNative.kt`, `Weft.kt`, `Fanout.kt`, `Steward.kt`, `FrameCursor.kt`, `Governor.kt`, `Recycler.kt`).
+- Kotlin API: `android/weft-core/src/main/kotlin/dev/weft/` (`TriadNative.kt`, `Weft.kt`, `Fanout.kt`, `FanoutCompat.kt`, `FanoutVhBridge.java`, `Steward.kt`, `FrameCursor.kt`, `Heddle.kt`).
 
 ## Boundary Rules
 - Direct buffers (`DirectByteBuffer`) are allocated once at setup; hot-path `publish`/`claim` calls exchange primitive handles/indices with zero per-frame heap allocation.
-- Any JNI signature change in `TriadNative.kt` must be updated in `weft_jni.c` in the same PR.
+- `TriadNative.kt` (`32` external functions) and `weft_jni.c` (`32` `JNIEXPORT` symbols) must remain 1:1.
