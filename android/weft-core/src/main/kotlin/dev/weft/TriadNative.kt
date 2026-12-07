@@ -26,11 +26,32 @@ package dev.weft
 import java.nio.ByteBuffer
 
 internal object TriadNative {
+    @Volatile
+    var isLoaded: Boolean = false
+        private set
+
     init {
-        try {
-            System.loadLibrary("weft_core")
-        } catch (t: Throwable) {
-            // Panic shielded: graceful fallback if native library not loaded in JVM host environment
+        isLoaded = try {
+            val envPath = System.getenv("WEFT_NATIVE_LIB")
+            if (!envPath.isNullOrBlank()) {
+                System.load(envPath)
+            } else {
+                System.loadLibrary("weft_core")
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    internal fun ensureLoaded(path: String): Boolean {
+        if (isLoaded) return true
+        return try {
+            System.load(path)
+            isLoaded = true
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 

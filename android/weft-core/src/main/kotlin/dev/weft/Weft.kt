@@ -38,7 +38,7 @@ enum class DecodeResult { OK, SHORT, BAD_MAGIC, BAD_HEADER }
 /// [buf_size-8..buf_size) canary (u64 LE, value = seq).
 ///
 /// Per 02 §1: latest=0, w_work=1, r_work=2. JVM SC ≥ C AcqRel (decision 2).
-class Weft(val payloadMax: Int) {
+class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
 
     init {
         // TIER4 §5 validation wall (issue #19): fail fast on programmer error.
@@ -50,14 +50,19 @@ class Weft(val payloadMax: Int) {
     }
 
     val bufSize: Int = ((16 + payloadMax + 8 + 63) / 64) * 64
+    private val nativeReadBuf: ByteBuffer? = if (nativeHandle != 0L) {
+        ByteBuffer.allocateDirect(payloadMax).order(ByteOrder.LITTLE_ENDIAN)
+    } else null
 
-    // Three buffers (JVM heap — no off-heap in pure Kotlin; the JNI bridge
-    // to the C kernel uses DirectByteBuffer for production).
-    private val buffers: Array<ByteBuffer> = arrayOf(
-        ByteBuffer.allocate(bufSize).order(ByteOrder.LITTLE_ENDIAN),
-        ByteBuffer.allocate(bufSize).order(ByteOrder.LITTLE_ENDIAN),
-        ByteBuffer.allocate(bufSize).order(ByteOrder.LITTLE_ENDIAN)
-    )
+    // Three buffers (JVM heap fallback when nativeHandle == 0L; when backed by
+    // TriadNative, the C11 kernel owns 3 64-byte-aligned off-heap buffers).
+    private val buffers: Array<ByteBuffer> = if (nativeHandle == 0L) {
+        arrayOf(
+            ByteBuffer.allocate(bufSize).order(ByteOrder.LITTLE_ENDIAN),
+            ByteBuffer.allocate(bufSize).order(ByteOrder.LITTLE_ENDIAN),
+            ByteBuffer.allocate(bufSize).order(ByteOrder.LITTLE_ENDIAN)
+        )
+    } else emptyArray()
 
     // The single shared atomic. Exchanged by writer (publish) and reader (claim).
     // AtomicReference.getAndSet = single RMW, SC (≥ AcqRel per decision 2).
@@ -82,11 +87,13 @@ class Weft(val payloadMax: Int) {
     init {
         // Initialize all 3 buffers with null frames (seq=0, pat(0,i) payload).
         // Per 04-LITMUS §0.6: the null frame is a valid initial state.
-        for (i in 0 until 3) {
-            envelopeEncodeV1(buffers[i], 0, payloadMax)
-            val p = buffers[i].duplicate().apply { position(16) }
-            for (j in 0 until payloadMax) {
-                p.put(pat(0, j))
+        if (nativeHandle == 0L) {
+            for (i in 0 until 3) {
+                envelopeEncodeV1(buffers[i], 0, payloadMax)
+                val p = buffers[i].duplicate().apply { position(16) }
+                for (j in 0 until payloadMax) {
+                    p.put(pat(0, j))
+                }
             }
         }
     }
@@ -106,13 +113,24 @@ class Weft(val payloadMax: Int) {
     /// users got swapped words — caught by rLiveWords' word-level parity
     /// check, RecyclerTest R7). The order is now pinned explicitly: words
     /// through this cursor match the C kernel's little-endian wire format.
-    fun wBegin(): ByteBuffer =
-        buffers[wWork].duplicate().apply { position(16) }
+    fun wBegin(): ByteBuffer {
+        if (nativeHandle != 0L) {
+            return TriadNative.weftWriterBuffer(nativeHandle)!!.order(ByteOrder.LITTLE_ENDIAN)
+        }
+        return buffers[wWork].duplicate().apply { position(16) }
             .slice().order(ByteOrder.LITTLE_ENDIAN)
+    }
 
     /// Publish: write envelope + canary, then exchange latest.
     /// Per 02 §2 + §6: revoked checked FIRST; exchange is THE atomic.
     fun publish(seq: Int, payloadLen: Int): PubResult {
+        if (nativeHandle != 0L) {
+            return when (TriadNative.weftPublish(nativeHandle, null, payloadLen, seq)) {
+                0 -> PubResult.OK
+                1 -> PubResult.DROPPED_REVOKED
+                else -> PubResult.INVALID
+            }
+        }
         // §6 step 1: revoked checked FIRST (advisory — Relaxed/SC load).
         if (revoked.get()) {
             epoch.getAndAdd(1) // ACK (SC ≥ AcqRel)
@@ -144,6 +162,10 @@ class Weft(val payloadMax: Int) {
 
     /// Claim the freshest published buffer. NEVER fails.
     fun claim(): Int {
+        if (nativeHandle != 0L) {
+            TriadNative.weftRead(nativeHandle, nativeReadBuf!!)
+            return 0
+        }
         val r = rWork
         val mine = latest.getAndSet(r) // THE atomic: single RMW, SC.
         rWork = mine
@@ -185,6 +207,10 @@ class Weft(val payloadMax: Int) {
         require(payloadOffset >= 0 && payloadOffset < payloadMax) {
             "payloadOffset out of range: $payloadOffset"
         }
+        if (nativeHandle != 0L) {
+            return nativeReadBuf!!.duplicate().apply { position(payloadOffset) }
+                .slice().order(ByteOrder.LITTLE_ENDIAN)
+        }
         // SERIES-7 FIX (wire-order): slice() does not inherit LITTLE_ENDIAN —
         // pinned explicitly (see wBegin's note).
         return buffers[rWork].duplicate().apply { position(16 + payloadOffset) }
@@ -205,6 +231,15 @@ class Weft(val payloadMax: Int) {
             "offsetWords out of range: $offsetWords"
         }
         val n = minOf(dst.size, maxWords - offsetWords)
+        if (nativeHandle != 0L) {
+            val buf = nativeReadBuf!!
+            var p = 4 * offsetWords
+            for (i in 0 until n) {
+                dst[i] = buf.getInt(p)
+                p += 4
+            }
+            return n
+        }
         val buf = buffers[rWork]
         var p = 16 + 4 * offsetWords
         for (i in 0 until n) {
@@ -216,7 +251,13 @@ class Weft(val payloadMax: Int) {
 
     // --- I6 handshake ---
 
-    fun revoke() { revoked.set(true) }
+    fun revoke() {
+        if (nativeHandle != 0L) {
+            TriadNative.weftRevoke(nativeHandle)
+        } else {
+            revoked.set(true)
+        }
+    }
 
     fun reclaim(preRevokeEpoch: Int, timeoutMs: Int): Boolean {
         // TIER4 §4 (issue #19): effective bound = min(timeoutMs, ceiling).
@@ -243,8 +284,10 @@ class Weft(val payloadMax: Int) {
     fun tReclaimTimeoutsCount(): Long = tReclaimTimeouts.get()
 
     // --- Telemetry (advisory per AXIOM T) ---
-    fun tPublishCount(): Long = tPublish.get()
-    fun tClaimCount(): Long = tClaim.get()
+    fun tPublishCount(): Long =
+        if (nativeHandle != 0L) TriadNative.weftPublishCount(nativeHandle) else tPublish.get()
+    fun tClaimCount(): Long =
+        if (nativeHandle != 0L) TriadNative.weftReadCount(nativeHandle) else tClaim.get()
     fun tDropCount(): Long = tDrop.get()
     fun tInvalidCount(): Long = tInvalid.get()
     fun epochVal(): Int = epoch.get()

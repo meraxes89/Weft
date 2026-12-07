@@ -32,8 +32,16 @@ static void weft_release_with_i6(weft_t *w) {
     weft_destroy(w);
 }
 
+struct steward_native;
+
 typedef struct {
-    weft_t** items;
+    weft_t w;                       // MUST stay first so (weft_t*)node == &node->w
+    struct steward_native *owner;   // NULL when unowned (stewardHandle == 0)
+    size_t owner_idx;
+} weft_jni_node_t;
+
+typedef struct steward_native {
+    weft_jni_node_t **items;
     size_t count;
     size_t capacity;
 } steward_native_t;
@@ -51,9 +59,12 @@ Java_dev_weft_TriadNative_stewardDestroy(JNIEnv *env, jobject thiz, jlong handle
     steward_native_t *s = (steward_native_t*)(uintptr_t)handle;
     if (!s) return;
     for (size_t i = 0; i < s->count; i++) {
-        if (s->items[i]) {
-            weft_release_with_i6(s->items[i]);
-            free(s->items[i]);
+        weft_jni_node_t *node = s->items[i];
+        if (node) {
+            node->owner = NULL;
+            weft_release_with_i6(&node->w);
+            free(node);
+            s->items[i] = NULL;
         }
     }
     free(s->items);
@@ -67,44 +78,51 @@ Java_dev_weft_TriadNative_stewardWeft(JNIEnv *env, jobject thiz, jlong stewardHa
     size_t payload_max = (size_t)(elemSize * capacity);
     if (payload_max == 0) payload_max = 64;
 
-    weft_t *w = (weft_t*)calloc(1, sizeof(weft_t));
-    if (!w) return 0;
+    weft_jni_node_t *node = (weft_jni_node_t*)calloc(1, sizeof(weft_jni_node_t));
+    if (!node) return 0;
 
-    if (weft_init(w, payload_max) != 0) {
-        free(w);
+    if (weft_init(&node->w, payload_max) != 0) {
+        free(node);
         return 0;
     }
 
     if (s) {
         if (s->count == s->capacity) {
             size_t new_cap = s->capacity == 0 ? 4 : s->capacity * 2;
-            weft_t **new_items = (weft_t**)realloc(s->items, new_cap * sizeof(weft_t*));
+            weft_jni_node_t **new_items = (weft_jni_node_t**)realloc(s->items, new_cap * sizeof(weft_jni_node_t*));
             if (new_items) {
                 s->items = new_items;
                 s->capacity = new_cap;
             }
         }
         if (s->count < s->capacity) {
-            s->items[s->count++] = w;
+            node->owner = s;
+            node->owner_idx = s->count;
+            s->items[s->count++] = node;
         } else {
             // Could not register (OOM) — never hand out an untracked Weft:
             // stewardDestroy would leak it. Fail the allocation instead.
-            weft_release_with_i6(w);
-            free(w);
+            weft_release_with_i6(&node->w);
+            free(node);
             return 0;
         }
     }
 
-    return (jlong)(uintptr_t)w;
+    return (jlong)(uintptr_t)&node->w;
 }
 
 JNIEXPORT void JNICALL
 Java_dev_weft_TriadNative_weftRelease(JNIEnv *env, jobject thiz, jlong weftHandle) {
     (void)env; (void)thiz;
-    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
-    if (!w) return;
-    weft_release_with_i6(w);
-    free(w);
+    weft_jni_node_t *node = (weft_jni_node_t*)(uintptr_t)weftHandle;
+    if (!node) return;
+    if (node->owner && node->owner_idx < node->owner->count &&
+        node->owner->items[node->owner_idx] == node) {
+        node->owner->items[node->owner_idx] = NULL;
+        node->owner = NULL;
+    }
+    weft_release_with_i6(&node->w);
+    free(node);
 }
 
 JNIEXPORT jobject JNICALL
