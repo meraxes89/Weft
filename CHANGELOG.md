@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
 ### Added
 - Wired `Steward` and `Weft` to `TriadNative` when `libweft_core.so` is loaded (using off-heap C11 triple buffers and pre-allocated `DirectByteBuffer`), including native `rSeq()`, `rMagic()`, `rPayloadLen()`, `rCanary()`, `reclaim()`, `epochVal()`, `isRevoked()`, and `debugState()`.
 - Added `weftDrawWords` zero-allocation Compose draw modifier and upgraded `sample-app` `MainActivity` with multi-mode Compose visuals (`Orbit`/`Pulse`/`Wave`), live native backend/telemetry HUD, and `SampleAppEndToEndTest` Compose UI instrumented test.
