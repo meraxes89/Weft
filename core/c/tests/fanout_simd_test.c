@@ -33,9 +33,9 @@
 #include <time.h>
 #include <pthread.h>
 
-#include "fanout.h"
-#include "fanout_simd.h"
-#include "weft.h"
+#include "weft/fanout.h"
+#include "weft/fanout_simd.h"
+#include "weft/weft.h"
 
 static int g_failures = 0;
 

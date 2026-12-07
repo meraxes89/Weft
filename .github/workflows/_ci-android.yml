@@ -44,9 +44,10 @@ jobs:
         run: |
           mkdir -p /tmp/weft-jni
           gcc -O2 -std=c11 -Wall -Wextra -Werror -shared -fPIC -D_GNU_SOURCE \
-            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Icore/c \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Icore/c/include \
             android/weft-core/src/main/cpp/weft_jni.c \
-            core/c/weft.c core/c/fanout.c core/c/fanout_simd.c \
+            core/c/src/triad/weft.c core/c/src/fanout/fanout.c \
+            core/c/src/fanout/fanout_hp.c core/c/src/fanout/fanout_simd.c \
             -o /tmp/weft-jni/libweft_core.so
 
       - name: Run unit + JNI tests

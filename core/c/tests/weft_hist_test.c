@@ -1,6 +1,6 @@
 // weft_hist_test.c — Regression tests for fixed 8 KB log-linear histogram
 
-#include "weft_hist.h"
+#include "weft/weft_hist.h"
 
 #include <assert.h>
 #include <stdio.h>

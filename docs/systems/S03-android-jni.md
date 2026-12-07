@@ -1,7 +1,7 @@
 # S03 — Android JNI Bridge
 
 ## Purpose
-Exposes `core/c/weft.c`, `core/c/fanout.c`, `core/c/fanout_hp.c`, `core/c/fanout_simd.c`, and `core/c/weft_hist.h` to Android/JVM Kotlin via `android/weft-core/`.
+Exposes `core/c/src/triad/weft.c`, `core/c/src/fanout/fanout.c`, `core/c/src/fanout/fanout_hp.c`, `core/c/src/fanout/fanout_simd.c`, and `core/c/include/weft/weft_hist.h` to Android/JVM Kotlin via `android/weft-core/`.
 
 ## Sources
 - Native bridge: `android/weft-core/src/main/cpp/weft_jni.c`, `weft_alloc_audit.c`, and `CMakeLists.txt` (builds `libweft_core.so` with `-moutline-atomics` on `arm64-v8a` and `libweft_alloc_audit.so`).

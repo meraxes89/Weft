@@ -1,7 +1,7 @@
 # S02 — Fan-out Ring & SIMD Claim Copy
 
 ## Purpose
-Multi-slot ring buffers (`core/c/fanout.{h,c}` RFC 0004 seqlock ring and `core/c/fanout_hp.{h,c}` wait-free per-reader hazard-pin ring), frame-drop accounting cursor (`core/c/frame_cursor.h`, `core/c/frame_cursor.c`), and runtime-dispatched SIMD payload copy (`core/c/fanout_simd.h`, `core/c/fanout_simd.c`).
+Multi-slot ring buffers (`core/c/include/weft/fanout.h`, `core/c/src/fanout/fanout.c` RFC 0004 seqlock ring and `core/c/include/weft/fanout_hp.h`, `core/c/src/fanout/fanout_hp.c` wait-free per-reader hazard-pin ring), frame-drop accounting cursor (`core/c/include/weft/frame_cursor.h`, `core/c/src/fanout/frame_cursor.c`), and runtime-dispatched SIMD payload copy (`core/c/include/weft/fanout_simd.h`, `core/c/src/fanout/fanout_simd.c`).
 
 ## Behaviour
 - **RFC 0004 Fan-out ring (`fanout.{h,c}`):** Allows multiple independent readers to attach to a single producer's ring without back-pressure, using stamp bracketing to reject torn slots.
@@ -10,4 +10,4 @@ Multi-slot ring buffers (`core/c/fanout.{h,c}` RFC 0004 seqlock ring and `core/c
 - **Frame cursor:** Tracks `fresh`, `dropped`, and reset conditions across consecutive `claim()` calls without modifying protocol state.
 
 ## Verification
-`core/c/fanout_test.c` (`F1`–`F9`, `FC1`–`FC6`), `core/c/fanout_hp_test.c` (6-reader contention, 0 torn reads, `128 B` layout assertions), and `core/c/fanout_simd_test.c` (`FS1`–`FS5`).
+`core/c/tests/fanout_test.c` (`F1`–`F9`, `FC1`–`FC6`), `core/c/tests/fanout_hp_test.c` (6-reader contention, 0 torn reads, `128 B` layout assertions), and `core/c/tests/fanout_simd_test.c` (`FS1`–`FS5`).

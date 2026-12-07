@@ -9,7 +9,7 @@
 #define _GNU_SOURCE
 #endif
 
-#include "weft.h"
+#include "weft/weft.h"
 
 #include <pthread.h>
 #include <stdatomic.h>

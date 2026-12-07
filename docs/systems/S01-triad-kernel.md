@@ -1,7 +1,7 @@
 # S01 — Triad Protocol Kernel
 
 ## Purpose
-Single-writer, single-reader wait-free triple-buffer channel in C11 (`core/c/weft.h`, `core/c/weft.c`).
+Single-writer, single-reader wait-free triple-buffer channel in C11 (`core/c/include/weft/weft.h`, `core/c/src/triad/weft.c`).
 
 ## Invariants & Memory Model
 - **Three buffers, one atomic (`latest`):** Writer holds `w_work`, reader holds `r_work`, shared atomic `latest` holds the third slot index. `latest`, `w_work`, `r_work`, `revoked`, and telemetry counters are isolated on `alignas(128)` boundaries for ARM64 L2 spatial-prefetch pairs, with per-slot `prod_ts_ns[3]` for zero-copy freshness tracking.
@@ -11,5 +11,5 @@ Single-writer, single-reader wait-free triple-buffer channel in C11 (`core/c/wef
 - **Bounded revocation:** `weft_revoke()` + `weft_reclaim()` uses `revoked` (`Release`/`Relaxed`) and `epoch` (`AcqRel`/`Acquire`) so memory is only freed after writer ACK or fails with `WEFT_RECLAIM_TIMEOUT`.
 
 ## Verification
-- `core/c/litmus_runner.c` runs `L1-tear` through `L16-rapid-reclaim` under `-std=c11 -Wall -Wextra -Werror`, ASan+UBSan, and TSan (in CI).
-- `core/c/weft_bench.c` (`make bench`) measures `weft_publish()` and `weft_r_claim()` p50/p99/p99.9 latency and throughput.
+- `core/c/tests/litmus_runner.c` runs `L1-tear` through `L16-rapid-reclaim` under `-std=c11 -Wall -Wextra -Werror`, ASan+UBSan, and TSan (in CI).
+- `core/c/bench/weft_bench.c` (`make bench`) measures `weft_publish()` and `weft_r_claim()` p50/p99/p99.9 latency and throughput.

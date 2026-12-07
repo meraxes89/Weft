@@ -1,8 +1,8 @@
 // fanout.c — RFC 0004 fan-out ring, C driver layer (see fanout.h for the
 // layout contract, the protocol, and the memory-ordering rationale).
 
-#include "fanout.h"
-#include "fanout_simd.h"
+#include "weft/fanout.h"
+#include "weft/fanout_simd.h"
 
 #include <stdlib.h>
 #include <string.h>

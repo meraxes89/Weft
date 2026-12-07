@@ -17,8 +17,8 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE  // for nanosleep, posix_memalign
 #endif
-#include "weft.h"
-#include "fanout.h"
+#include "weft/weft.h"
+#include "weft/fanout.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,6 +1,6 @@
 // frame_cursor.c — RFC 0008 FrameCursor, C driver layer (see frame_cursor.h).
 
-#include "frame_cursor.h"
+#include "weft/frame_cursor.h"
 
 #include <string.h>
 
