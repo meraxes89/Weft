@@ -40,32 +40,34 @@ class TriadNativeJniTest {
         try {
             val weft = TriadNative.stewardWeft(steward, elemSize = 4, capacity = 16, align = 64)
             assertTrue(weft != 0L)
-            try {
-                val wBuf = TriadNative.weftWriterBuffer(weft)
-                assertNotNull(wBuf)
-                wBuf!!.order(ByteOrder.LITTLE_ENDIAN)
+            val wBuf = TriadNative.weftWriterBuffer(weft)
+            assertNotNull(wBuf)
+            wBuf!!.order(ByteOrder.LITTLE_ENDIAN)
 
-                val outBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.LITTLE_ENDIAN)
-                for (seq in 1..1_000) {
-                    wBuf.putInt(0, seq)
-                    wBuf.putInt(4, seq * 17)
-                    val rc = TriadNative.weftPublish(weft, null, 8, seq)
-                    assertEquals(0, rc)
+            val outBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.LITTLE_ENDIAN)
+            for (seq in 1..1_000) {
+                wBuf.putInt(0, seq)
+                wBuf.putInt(4, seq * 17)
+                val rc = TriadNative.weftPublish(weft, null, 8, seq)
+                assertEquals(0, rc)
 
-                    val ok = TriadNative.weftRead(weft, outBuf)
-                    assertTrue("weftRead failed at seq=$seq", ok)
-                    assertEquals(seq, outBuf.getInt(0))
-                    assertEquals(seq * 17, outBuf.getInt(4))
-                }
-
-                assertEquals(1_000L, TriadNative.weftPublishCount(weft))
-                assertEquals(1_000L, TriadNative.weftReadCount(weft))
-            } finally {
-                TriadNative.weftRelease(weft)
+                val ok = TriadNative.weftRead(weft, outBuf)
+                assertTrue("weftRead failed at seq=$seq", ok)
+                assertEquals(seq, outBuf.getInt(0))
+                assertEquals(seq * 17, outBuf.getInt(4))
             }
+
+            assertEquals(1_000L, TriadNative.weftPublishCount(weft))
+            assertEquals(1_000L, TriadNative.weftReadCount(weft))
         } finally {
+            // stewardDestroy frees all stewardWeft instances with the I6 handshake.
             TriadNative.stewardDestroy(steward)
         }
+
+        // Unowned weft (stewardHandle = 0L) is freed directly via weftRelease.
+        val standalone = TriadNative.stewardWeft(0L, elemSize = 4, capacity = 4, align = 64)
+        assertTrue(standalone != 0L)
+        TriadNative.weftRelease(standalone)
     }
 
     @Test
@@ -83,9 +85,10 @@ class TriadNativeJniTest {
             view!!.order(ByteOrder.LITTLE_ENDIAN)
 
             for (seq in 1..200) {
+                assertNotNull(TriadNative.fanoutBegin(fanout))
                 src.putInt(0, seq)
                 src.putInt(4, seq xor 0x5A5A5A5A)
-                assertEquals(0, TriadNative.fanoutFill(fanout, src, 16))
+                assertEquals(4, TriadNative.fanoutFill(fanout, src, 16))
                 val pubSeq = TriadNative.fanoutPublish(fanout)
                 assertEquals(seq.toLong(), pubSeq)
 
