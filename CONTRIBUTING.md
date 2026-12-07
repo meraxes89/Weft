@@ -34,5 +34,4 @@ See [docs/playbooks/BUILD_AND_TEST.md](docs/playbooks/BUILD_AND_TEST.md) for exa
 3. **Tests are part of the change:** C11 changes must pass `make test` and
    `make test-asan` (and `make test-tsan` on Linux glibc / CI).
 4. **Docs update in the same PR:** Follow the [documentation decision table](docs/README.md#which-document-do-i-update).
-5. **CI green → merge:** `main` is protected; `C11 Kernel (gcc)`, `C11 Kernel (clang)`,
-   and `Android NDK & Gradle` must pass before merging.
+5. **CI green → merge:** `main` is protected; `CI gate (blocking)` must pass before merging.

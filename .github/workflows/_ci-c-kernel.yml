@@ -1,0 +1,26 @@
+name: C11 Kernel Spoke
+
+on:
+  workflow_call:
+
+jobs:
+  c-kernel:
+    name: "C11 Kernel (${{ matrix.cc }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run unit + litmus tests
+        run: make test CC=${{ matrix.cc }}
+
+      - name: Run ASan + UBSan
+        run: make test-asan CC=${{ matrix.cc }}
+
+      - name: Run TSan
+        run: make test-tsan CC=${{ matrix.cc }}
