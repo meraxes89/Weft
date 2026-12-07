@@ -88,11 +88,8 @@ internal class WeftCanvasNode(
         val nextSlot = reader.claimNext(activeSlot)
         if (nextSlot >= 0) {
             activeSlot = nextSlot
-        }
-        activeFrameNanos = frameTimeNanos
-
-        if (activeSlot >= 0) {
-            val prodTs = reader.slotProdTimestampNs(activeSlot)
+            activeFrameNanos = frameTimeNanos
+            val prodTs = reader.slotProdTimestampNs(nextSlot)
             freshnessRing?.record(frameTimeNanos, prodTs, claimStart)
             invalidateDraw()
         }

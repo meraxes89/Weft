@@ -81,7 +81,14 @@ for mode in "${MODES[@]}"; do
 
     RAW_GFX=$(adb shell dumpsys gfxinfo "$PKG" || true)
     GFX=$(printf "%s\n" "$RAW_GFX" | grep -E "Total frames rendered:|Janky frames:|50th percentile:|90th percentile:|95th percentile:|99th percentile:" | tr '\n' ' ' || true)
-    RESULT_LINE=$(adb logcat -d -s WeftBench:I | grep "RESULT " | tail -n 1 || true)
+    RESULT_LINE=""
+    for _ in $(seq 1 15); do
+      RESULT_LINE=$(adb logcat -d -s WeftBench:I | grep "RESULT " | tail -n 1 || true)
+      if [[ -n "$RESULT_LINE" ]]; then
+        break
+      fi
+      sleep 0.2
+    done
 
     echo "--- MODE: $mode (run $run_idx/$RUNS) ---"
     echo "hud:    ${HUD:-unavailable}"

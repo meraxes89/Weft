@@ -14,5 +14,5 @@ Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/de
 
 ## Boundary Rules
 - `claim()` runs inside the draw phase / `Choreographer.FrameCallback` only (`weftDraw`, `weftDrawWords`, `weftCanvas`), never during composition or layout.
-- `WeftCanvasNode` uses `DrawModifierNode` + `invalidateDraw()` with zero Compose Snapshot state reads or writes, consuming pre-mapped `FloatBuffer` views from `WeftSlotReader` and recording `FreshnessRing` timestamps.
+- `WeftCanvasNode` uses `DrawModifierNode` + `invalidateDraw()` (only when `claimNext()` returns a new slot `>= 0`) with zero Compose Snapshot state reads or writes, consuming pre-mapped `FloatBuffer` views from `WeftSlotReader` and recording `FreshnessRing` timestamps.
 - No per-frame object allocations inside draw modifiers.
