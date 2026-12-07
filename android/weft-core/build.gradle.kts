@@ -53,6 +53,14 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            System.getProperty("weft.native.dir")?.let { dir ->
+                it.systemProperty("java.library.path", dir)
+            }
+            System.getProperty("weft.require.jni")?.let { req ->
+                it.systemProperty("weft.require.jni", req)
+            }
+        }
     }
 
     publishing {
@@ -77,7 +85,7 @@ afterEvaluate {
                 from(components["release"])
                 groupId = "dev.weft"
                 artifactId = "weft-core"
-                version = "0.1.0"
+                version = "0.2.0"
             }
         }
     }

@@ -30,8 +30,20 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Build host-JVM libweft_core.so for JNI tests
+        run: |
+          mkdir -p /tmp/weft-jni
+          gcc -O2 -std=c11 -Wall -Wextra -Werror -shared -fPIC -D_GNU_SOURCE \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Icore/c \
+            android/weft-core/src/main/cpp/weft_jni.c \
+            core/c/weft.c core/c/fanout.c core/c/fanout_simd.c \
+            -o /tmp/weft-jni/libweft_core.so
+
       - name: Run unit tests and assemble release
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew test assembleRelease --stacktrace
+          ./gradlew test assembleRelease \
+            -Dweft.native.dir=/tmp/weft-jni \
+            -Dweft.require.jni=true \
+            --stacktrace

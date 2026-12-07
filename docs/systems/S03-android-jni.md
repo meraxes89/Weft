@@ -10,3 +10,4 @@ Exposes `core/c/weft.c`, `core/c/fanout.c`, and `core/c/fanout_simd.c` to Androi
 ## Boundary Rules
 - Direct buffers (`DirectByteBuffer`) are allocated once at setup; hot-path `publish`/`claim` calls exchange primitive handles/indices with zero per-frame heap allocation.
 - `TriadNative.kt` (`32` external functions) and `weft_jni.c` (`32` `JNIEXPORT` symbols) must remain 1:1.
+- `TriadNativeJniTest` (`android/weft-core/src/test/kotlin/dev/weft/TriadNativeJniTest.kt`) exercises `libweft_core.so` directly on the host JVM in CI (`-Dweft.require.jni=true`).

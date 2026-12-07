@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
+- Added `TriadNativeJniTest` (`android/weft-core/src/test/kotlin/dev/weft/TriadNativeJniTest.kt`) and host-JVM `libweft_core.so` compilation in `_ci-android.yml` to verify C11 ↔ JNI end-to-end.
+- Added `.github/workflows/release.yml` for tagged `v*` releases (C11 kernel tarball, release AARs, `sample-app` APK, and `SHA256SUMS.txt`).
 - Added C11 `weft_bench` (`make bench`) for `weft_publish()`/`weft_r_claim()` p50/p99/p99.9 latency and throughput.
 - Added `SampleFrameAllocTest` in `android/sample-app/` verifying zero-allocation hot-loop frames and `< 1 ms` p99 frame step latency.
 
