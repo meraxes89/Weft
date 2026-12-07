@@ -22,6 +22,11 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdatomic.h>
+#include <stdalign.h>
+
+#ifndef WEFT_CACHE_LINE
+#define WEFT_CACHE_LINE 128
+#endif
 
 // ---------------------------------------------------------------------------
 // Input validation bounds (TIER4 §5 — issue #19, input validation)
@@ -82,24 +87,28 @@ typedef struct weft {
 
     /// The single shared atomic. Exchanged by writer (publish) and reader (claim).
     /// Init: 0. Memory order: AcqRel on both exchanges (02 §5).
-    _Atomic uint32_t latest;
+    /// Aligned to 128 B (ARM64 L2 spatial prefetch pair isolation).
+    alignas(WEFT_CACHE_LINE) _Atomic uint32_t latest;
 
     /// Writer-private working index. Init: 1. Not synchronized (thread-private).
-    uint32_t w_work;
+    alignas(WEFT_CACHE_LINE) uint32_t w_work;
 
     /// Reader-private held index. Init: 2. Not synchronized (thread-private).
-    uint32_t r_work;
+    alignas(WEFT_CACHE_LINE) uint32_t r_work;
+
+    /// Per-slot producer monotonic timestamps (written only while slot is owned by writer).
+    uint64_t prod_ts_ns[3];
 
     /// I6: writer revocation flag. Init: false.
     /// Writer: Relaxed load (advisory). Releaser: Release store. (02 §5)
-    _Atomic bool revoked;
+    alignas(WEFT_CACHE_LINE) _Atomic bool revoked;
 
     /// I6: writer epoch. Init: 0. Increments on each ACK (post-revocation publish).
     /// Writer: fetch_add AcqRel on ACK. Releaser: Acquire poll. (02 §5, 02 §6)
     _Atomic uint32_t epoch;
 
     // Telemetry (Relaxed; never synchronization)
-    _Atomic uint64_t t_publish;       // incremented after each successful publish
+    alignas(WEFT_CACHE_LINE) _Atomic uint64_t t_publish;       // incremented after each successful publish
     _Atomic uint64_t t_claim;         // incremented after each claim
     _Atomic uint64_t t_drop;          // incremented on each DROPPED_REVOKED
     _Atomic uint64_t t_invalid;       // incremented on each INVALID publish (TIER4 §5)
@@ -196,6 +205,15 @@ size_t weft_r_read_slice(weft_t* w, uint8_t* dst, size_t offset, size_t dst_len)
 /// Direct pointer to the reader's held buffer (live). For verify-in-place (L1).
 /// Returns buf[r_work] + offset, or NULL if offset >= buf_size.
 const uint8_t* weft_r_live_ptr(weft_t* w, size_t offset);
+
+/// Stamp producer monotonic timestamp on the currently owned w_work slot.
+void weft_w_set_prod_ts(weft_t* w, uint64_t ts_ns);
+
+/// Read producer monotonic timestamp of the reader's currently held r_work slot.
+uint64_t weft_r_prod_ts(const weft_t* w);
+
+/// Return payload pointer for slot index (0..2) for pre-mapped buffer views.
+uint8_t* weft_slot_payload_ptr(const weft_t* w, uint32_t slot);
 
 // ---------------------------------------------------------------------------
 // I6 — writer revocation handshake (02 §6, A1)

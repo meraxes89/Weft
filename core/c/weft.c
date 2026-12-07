@@ -227,6 +227,21 @@ const uint8_t* weft_r_live_ptr(weft_t* w, size_t offset) {
     return w->buf[w->r_work] + offset;
 }
 
+void weft_w_set_prod_ts(weft_t* w, uint64_t ts_ns) {
+    if (w == NULL) return;
+    w->prod_ts_ns[w->w_work] = ts_ns;
+}
+
+uint64_t weft_r_prod_ts(const weft_t* w) {
+    if (w == NULL) return 0;
+    return w->prod_ts_ns[w->r_work];
+}
+
+uint8_t* weft_slot_payload_ptr(const weft_t* w, uint32_t slot) {
+    if (w == NULL || slot >= 3 || w->buf[slot] == NULL) return NULL;
+    return w->buf[slot] + 16;
+}
+
 // ---------------------------------------------------------------------------
 // I6 — writer revocation handshake (02 §6, A1)
 // ---------------------------------------------------------------------------

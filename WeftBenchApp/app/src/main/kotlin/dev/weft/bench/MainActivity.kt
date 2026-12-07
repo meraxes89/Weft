@@ -6,6 +6,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.os.Debug
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.PerformanceHintManager
+import android.os.Process
+import android.view.FrameMetrics
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -30,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,6 +58,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configState.value = BenchConfig.fromIntent(intent)
+
+        if (intent?.getBooleanExtra("alloc_audit", false) == true &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        ) {
+            try {
+                Debug.attachJvmtiAgent("libweft_alloc_audit.so", null, classLoader)
+            } catch (_: Throwable) {
+                // Only supported on debuggable/profileable builds
+            }
+        }
 
         val filter = IntentFilter(ACTION_CONFIG)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -94,10 +112,34 @@ fun WeftBenchAppScreen(
 ) {
     val steward: Steward = viewModel()
     val session = remember(config, steward) { BenchSession(config, steward) }
+    val context = LocalContext.current
 
     DisposableEffect(session) {
+        val activity = context as? ComponentActivity
+        val fmThread = HandlerThread("weft-frame-metrics").apply { start() }
+        val fmHandler = Handler(fmThread.looper)
+        val fmListener = Window.OnFrameMetricsAvailableListener { _, frameMetrics, _ ->
+            val vsyncTs = frameMetrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP)
+            val totalDur = frameMetrics.getMetric(FrameMetrics.TOTAL_DURATION)
+            session.onFrameMetrics(vsyncTs, totalDur)
+        }
+        activity?.window?.addOnFrameMetricsAvailableListener(fmListener, fmHandler)
+
+        val adpfSession: PerformanceHintManager.Session? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val phm = context.getSystemService(PerformanceHintManager::class.java)
+                phm?.createHintSession(intArrayOf(Process.myTid()), 8_333_333L)
+            } else null
+
         session.start()
-        onDispose { session.stop() }
+        onDispose {
+            session.stop()
+            activity?.window?.removeOnFrameMetricsAvailableListener(fmListener)
+            fmThread.quitSafely()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                adpfSession?.close()
+            }
+        }
     }
 
     var hudText by remember { mutableStateOf("initializing...") }
