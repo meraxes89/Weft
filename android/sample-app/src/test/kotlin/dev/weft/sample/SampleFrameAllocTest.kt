@@ -1,8 +1,10 @@
 package dev.weft.sample
 
+import dev.weft.Steward
 import dev.weft.Weft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class SampleFrameAllocTest {
@@ -10,19 +12,42 @@ class SampleFrameAllocTest {
     @Test
     fun drawPhaseClaimAndReadAllocatesZeroBytesAndMeetsFrameBudget() {
         val weft = Weft(payloadMax = 512)
+        assertZeroAllocAndBudget(weft, useLiveBuf = false)
+    }
+
+    @Test
+    fun nativeStewardDrawPhaseClaimAndLiveBufAllocatesZeroBytes() {
+        val nativeLib = System.getenv("WEFT_NATIVE_LIB")
+        if (!nativeLib.isNullOrBlank()) {
+            System.load(nativeLib)
+        }
+        val steward = Steward()
+        val weft = steward.weft<ByteArray>(512)
+        assumeTrue("libweft_core not loaded on host; skipping native alloc test", weft.isNativeBacked)
+        try {
+            assertZeroAllocAndBudget(weft, useLiveBuf = true)
+        } finally {
+            steward.releaseAll()
+        }
+    }
+
+    private fun assertZeroAllocAndBudget(weft: Weft, useLiveBuf: Boolean) {
         val dst = IntArray(4)
         val warmup = 2_000
         val iters = 10_000
         val latenciesNs = LongArray(iters)
 
-        // Warmup JIT
         for (i in 1..warmup) {
             val wBuf = weft.wBegin()
             wBuf.putInt(0, i)
             weft.publish(seq = i, payloadLen = 4)
             weft.claim()
-            weft.rLiveWords(dst)
-            assertEquals(i, dst[0])
+            if (useLiveBuf) {
+                assertEquals(i, weft.rLiveBuf(0).getInt(0))
+            } else {
+                weft.rLiveWords(dst)
+                assertEquals(i, dst[0])
+            }
         }
 
         var totalAllocBytes = 0L
@@ -35,7 +60,12 @@ class SampleFrameAllocTest {
             val before = threadAllocatedBytes()
             val t0 = System.nanoTime()
             weft.claim()
-            weft.rLiveWords(dst)
+            val observed = if (useLiveBuf) {
+                weft.rLiveBuf(0).getInt(0)
+            } else {
+                weft.rLiveWords(dst)
+                dst[0]
+            }
             val rSeq = weft.rSeq()
             latenciesNs[i] = System.nanoTime() - t0
             val after = threadAllocatedBytes()
@@ -44,11 +74,11 @@ class SampleFrameAllocTest {
                 totalAllocBytes += (after - before)
             }
             assertEquals(seq, rSeq)
-            assertEquals(seq, dst[0])
+            assertEquals(seq, observed)
         }
 
         assertEquals(
-            "Expected 0 bytes allocated in draw-phase claim+rLiveWords across $iters frames, got $totalAllocBytes",
+            "Expected 0 bytes allocated in draw-phase claim+read across $iters frames, got $totalAllocBytes",
             0L,
             totalAllocBytes
         )

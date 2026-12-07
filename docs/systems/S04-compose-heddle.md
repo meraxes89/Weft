@@ -8,7 +8,9 @@ Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/de
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftModifiers.kt`
 - `android/sample-app/src/main/kotlin/dev/weft/sample/MainActivity.kt`
 - `android/sample-app/src/test/kotlin/dev/weft/sample/SampleFrameAllocTest.kt`
+- `android/sample-app/src/androidTest/kotlin/dev/weft/sample/SampleAppEndToEndTest.kt`
+- `android/sample-app/src/androidTest/kotlin/dev/weft/sample/LmkReattachTest.kt`
 
 ## Boundary Rules
-- `claim()` runs inside the draw phase only, never during composition or layout.
+- `claim()` runs inside the draw phase only (`weftDraw` / `weftDrawWords`), never during composition or layout.
 - No per-frame object allocations inside draw modifiers.

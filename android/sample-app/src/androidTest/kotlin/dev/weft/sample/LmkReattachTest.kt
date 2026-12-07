@@ -35,7 +35,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.weft.Weft
+import dev.weft.Steward
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -52,7 +52,9 @@ class LmkReattachTest {
 
     @Test
     fun stage_preDeathState() {
-        val weft = Weft(256) // CLEAN_REALLOCATE: the only allocation there is
+        val steward = Steward()
+        val weft = steward.weft<ByteArray>(256) // CLEAN_REALLOCATE: backed by libweft_core.so
+        assertTrue("Expected native C11 handle on Android", weft.isNativeBacked)
 
         val seq = 7
         val payload = ByteArray(256) { i -> ((i * 31 + seq) and 0xFF).toByte() }
@@ -69,6 +71,7 @@ class LmkReattachTest {
 
         // The process must actually hold a live allocation at death time.
         assertNotEquals(0, weft.bufSize)
+        steward.releaseAll()
     }
 
     @Test
@@ -85,7 +88,9 @@ class LmkReattachTest {
         )
 
         // --- RFC-0006 CLEAN_REALLOCATE: fresh process, fresh allocation ---
-        val weft = Weft(256)
+        val steward = Steward()
+        val weft = steward.weft<ByteArray>(256)
+        assertTrue("Expected native C11 handle on Android", weft.isNativeBacked)
 
         // Zero stale pointers dereferenced: a full roundtrip through the
         // brand-new ring works; the old process's buffers are gone.
@@ -102,5 +107,6 @@ class LmkReattachTest {
         assertEquals(7, prefs.getInt("staged_seq", -1))
 
         prefs.edit().putBoolean("verified", true).commit()
+        steward.releaseAll()
     }
 }

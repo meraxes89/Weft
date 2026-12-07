@@ -40,6 +40,23 @@ public fun Modifier.weftDraw(
 }
 
 /**
+ * Zero-allocation draw-phase modifier reading into a caller-owned [IntArray]
+ * via [Weft.rLiveWords].
+ */
+public fun Modifier.weftDrawWords(
+    heddle: WeftHeddle,
+    dst: IntArray,
+    offsetWords: Int = 0,
+    onDraw: DrawScope.(IntArray, Int) -> Unit
+): Modifier = this.drawWithContent {
+    val weft = heddle.weft
+    weft.claim()
+    val read = weft.rLiveWords(dst, offsetWords)
+    onDraw(dst, read)
+    drawContent()
+}
+
+/**
  * Modifier that configures a graphicsLayer with deferred draw-phase reads.
  *
  * Can be used with Android 13+ AGSL RuntimeShader / RenderEffect hooks for zero-copy

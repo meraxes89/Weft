@@ -223,6 +223,55 @@ Java_dev_weft_TriadNative_weftReadCount(JNIEnv *env, jobject thiz, jlong weftHan
     return w ? (jlong)weft_t_claim(w) : 0;
 }
 
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_weftReaderSeq(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return w ? (jint)weft_r_seq(w) : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_weftReaderPayloadLen(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return w ? (jint)weft_r_payload_len(w) : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_weftReaderMagic(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return w ? (jint)weft_r_magic(w) : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_weft_TriadNative_weftEpoch(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return w ? (jint)weft_epoch(w) : 0;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_weft_TriadNative_weftIsRevoked(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return (w && weft_revoked(w)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_weftDropCount(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return w ? (jlong)weft_t_drop(w) : 0;
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_weft_TriadNative_weftInvalidCount(JNIEnv *env, jobject thiz, jlong weftHandle) {
+    (void)env; (void)thiz;
+    weft_t *w = (weft_t*)(uintptr_t)weftHandle;
+    return w ? (jlong)weft_t_invalid(w) : 0;
+}
+
 // ===========================================================================
 // Fan-out ring (RFC 0004) — JNI surface over core/c/fanout.{h,c}
 // ===========================================================================

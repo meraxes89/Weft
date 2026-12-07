@@ -1,12 +1,17 @@
 package dev.weft
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class TriadNativeJniTest {
 
@@ -108,6 +113,102 @@ class TriadNativeJniTest {
         assertEquals(100L, weft.tClaimCount())
 
         steward.release(weft)
+        steward.releaseAll()
+    }
+
+    @Test
+    fun nativeWeftMetadataAndZeroAllocViewAndReclaim() {
+        assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
+
+        val steward = Steward()
+        val weft = steward.weft<IntArray>(16)
+        assertTrue(weft.nativeHandle != 0L)
+
+        val wBuf = weft.wBegin()
+        wBuf.putInt(0, 42)
+        wBuf.putInt(4, 99)
+        assertEquals(PubResult.OK, weft.publish(seq = 7, payloadLen = 8))
+
+        weft.claim()
+        assertEquals(7, weft.rSeq())
+        assertEquals(WEFT_MAGIC, weft.rMagic())
+        assertEquals(8, weft.rPayloadLen())
+        assertEquals(7L, weft.rCanary())
+
+        val view1 = weft.rLiveBuf(0)
+        val view2 = weft.rLiveBuf(0)
+        assertSame("rLiveBuf(0) must reuse pre-allocated DirectByteBuffer", view1, view2)
+        assertEquals(42, view1.getInt(0))
+        assertEquals(99, view1.getInt(4))
+
+        val dbg = weft.debugState()
+        assertEquals(7, dbg.bufs[0].seq)
+        assertEquals(1L, dbg.tPublish)
+
+        // I6 revocation + ACK via publish
+        val preEpoch = weft.epochVal()
+        assertFalse(weft.isRevoked())
+        weft.revoke()
+        assertTrue(weft.isRevoked())
+        assertEquals(PubResult.DROPPED_REVOKED, weft.publish(seq = 8, payloadLen = 8))
+        assertEquals(1L, weft.tDropCount())
+        assertTrue(weft.reclaim(preEpoch, 100))
+
+        steward.releaseAll()
+    }
+
+    @Test
+    fun concurrentNativePublishAndClaimHasZeroTornReads() {
+        assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
+
+        val steward = Steward()
+        val weft = steward.weft<IntArray>(4)
+        val running = AtomicBoolean(true)
+        val started = CountDownLatch(1)
+        val writerError = AtomicReference<Throwable?>(null)
+
+        val writer = Thread {
+            try {
+                started.countDown()
+                var seq = 1
+                while (running.get() && seq <= 25_000) {
+                    val buf = weft.wBegin()
+                    val check = seq xor 0x5A5A5A5A
+                    buf.putInt(0, seq)
+                    buf.putInt(4, check)
+                    val res = weft.publish(seq = seq, payloadLen = 8)
+                    if (res == PubResult.DROPPED_REVOKED) break
+                    seq++
+                }
+            } catch (t: Throwable) {
+                writerError.set(t)
+            }
+        }
+        writer.start()
+        started.await()
+
+        val dst = IntArray(2)
+        for (i in 0 until 10_000) {
+            weft.claim()
+            val seq = weft.rSeq()
+            if (seq > 0) {
+                weft.rLiveWords(dst)
+                assertEquals("Torn read at seq=$seq", seq xor 0x5A5A5A5A, dst[1])
+                assertEquals("Payload seq mismatch", seq, dst[0])
+            }
+        }
+
+        running.set(false)
+        writer.join(2_000)
+        val err = writerError.get()
+        if (err != null) throw AssertionError("Writer thread failed", err)
+
+        // Drain: claiming twice after writer stops must converge to the last published frame.
+        weft.claim()
+        val a = weft.rSeq()
+        weft.claim()
+        val b = weft.rSeq()
+        assertTrue("Expected final seq > 0 after drain, got a=$a b=$b", maxOf(a, b) > 0)
         steward.releaseAll()
     }
 

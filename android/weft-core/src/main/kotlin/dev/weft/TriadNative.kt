@@ -74,9 +74,16 @@ internal object TriadNative {
     external fun weftRevoke(weftHandle: Long)
     external fun weftReclaim(weftHandle: Long, preRevokeEpoch: Int, timeoutMs: Int): Boolean
 
-    // --- Telemetry (advisory per AXIOM T) ---
+    // --- Telemetry & reader metadata (advisory per AXIOM T) ---
     external fun weftPublishCount(weftHandle: Long): Long
     external fun weftReadCount(weftHandle: Long): Long
+    external fun weftReaderSeq(weftHandle: Long): Int
+    external fun weftReaderPayloadLen(weftHandle: Long): Int
+    external fun weftReaderMagic(weftHandle: Long): Int
+    external fun weftEpoch(weftHandle: Long): Int
+    external fun weftIsRevoked(weftHandle: Long): Boolean
+    external fun weftDropCount(weftHandle: Long): Long
+    external fun weftInvalidCount(weftHandle: Long): Long
 
     // --- Fan-out ring (RFC 0004) — binds core/c/fanout.{h,c} via weft_jni.c ---
     // The C ring is BYTE-COMPATIBLE with core/ts/fanout.ts, so a ring

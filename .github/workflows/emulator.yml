@@ -1,6 +1,10 @@
 name: Android Emulator Tests
 
 on:
+  pull_request:
+    paths:
+      - 'core/c/**'
+      - 'android/**'
   workflow_dispatch:
   schedule:
     - cron: '0 2 * * *'
