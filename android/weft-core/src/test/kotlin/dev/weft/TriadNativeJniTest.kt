@@ -1,0 +1,110 @@
+package dev.weft
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class TriadNativeJniTest {
+
+    private fun ensureNativeOrSkip(): Boolean {
+        val required = System.getenv("WEFT_REQUIRE_JNI") == "true"
+        val nativeLib = System.getenv("WEFT_NATIVE_LIB")
+        if (!nativeLib.isNullOrBlank()) {
+            System.load(nativeLib)
+        }
+        return try {
+            val h = TriadNative.stewardCreate()
+            if (h != 0L) {
+                TriadNative.stewardDestroy(h)
+                true
+            } else {
+                if (required) throw AssertionError("stewardCreate() returned 0")
+                false
+            }
+        } catch (t: UnsatisfiedLinkError) {
+            if (required) throw AssertionError("libweft_core not loaded when WEFT_REQUIRE_JNI=true", t)
+            false
+        }
+    }
+
+    @Test
+    fun triadJniPublishAndReadRoundtrip() {
+        assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
+
+        val steward = TriadNative.stewardCreate()
+        assertTrue(steward != 0L)
+        try {
+            val weft = TriadNative.stewardWeft(steward, elemSize = 4, capacity = 16, align = 64)
+            assertTrue(weft != 0L)
+            val outBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.LITTLE_ENDIAN)
+            for (seq in 1..1_000) {
+                val wBuf = TriadNative.weftWriterBuffer(weft)
+                assertNotNull(wBuf)
+                wBuf!!.order(ByteOrder.LITTLE_ENDIAN)
+                wBuf.putInt(0, seq)
+                wBuf.putInt(4, seq * 17)
+                val rc = TriadNative.weftPublish(weft, null, 8, seq)
+                assertEquals(0, rc)
+
+                val ok = TriadNative.weftRead(weft, outBuf)
+                assertTrue("weftRead failed at seq=$seq", ok)
+                assertEquals(seq, outBuf.getInt(0))
+                assertEquals(seq * 17, outBuf.getInt(4))
+            }
+
+            assertEquals(1_000L, TriadNative.weftPublishCount(weft))
+            assertEquals(1_000L, TriadNative.weftReadCount(weft))
+        } finally {
+            // stewardDestroy frees all stewardWeft instances with the I6 handshake.
+            TriadNative.stewardDestroy(steward)
+        }
+
+        // Unowned weft (stewardHandle = 0L) is freed directly via weftRelease.
+        val standalone = TriadNative.stewardWeft(0L, elemSize = 4, capacity = 4, align = 64)
+        assertTrue(standalone != 0L)
+        TriadNative.weftRelease(standalone)
+    }
+
+    @Test
+    fun fanoutJniPublishAndClaimRoundtrip() {
+        assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
+
+        val fanout = TriadNative.fanoutCreate(payloadBytes = 16, slotCount = 4)
+        assertTrue(fanout != 0L)
+        val reader = TriadNative.fanoutReaderCreate(fanout)
+        assertTrue(reader != 0L)
+        try {
+            val src = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN)
+            val view = TriadNative.fanoutViewBuffer(reader)
+            assertNotNull(view)
+            view!!.order(ByteOrder.LITTLE_ENDIAN)
+
+            for (seq in 1..200) {
+                assertNotNull(TriadNative.fanoutBegin(fanout))
+                src.putInt(0, seq)
+                src.putInt(4, seq xor 0x5A5A5A5A)
+                assertEquals(4, TriadNative.fanoutFill(fanout, src, 16))
+                val pubSeq = TriadNative.fanoutPublish(fanout)
+                assertEquals(seq.toLong(), pubSeq)
+
+                val claimed = TriadNative.fanoutClaim(reader)
+                assertEquals(seq.toLong(), claimed)
+                assertTrue(TriadNative.fanoutClaimFresh(reader))
+                assertEquals(0L, TriadNative.fanoutClaimDropped(reader))
+                assertEquals(seq, view.getInt(0))
+                assertEquals(seq xor 0x5A5A5A5A, view.getInt(4))
+            }
+
+            assertEquals(200L, TriadNative.fanoutReaderStatsReads(reader))
+            assertEquals(200L, TriadNative.fanoutReaderStatsFresh(reader))
+            assertEquals(0L, TriadNative.fanoutReaderStatsDrops(reader))
+        } finally {
+            TriadNative.fanoutReaderDestroy(reader)
+            TriadNative.fanoutDestroy(fanout)
+        }
+    }
+}

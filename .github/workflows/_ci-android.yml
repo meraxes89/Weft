@@ -21,7 +21,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache Android NDK & CMake
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: ${{ runner.os }}-ndk-27.0.12077973-cmake-3.22.1
+
       - name: Install Android NDK and CMake
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install \
@@ -30,8 +40,24 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Run unit tests and assemble release
+      - name: Build host-JVM libweft_core.so for JNI tests
+        run: |
+          mkdir -p /tmp/weft-jni
+          gcc -O2 -std=c11 -Wall -Wextra -Werror -shared -fPIC -D_GNU_SOURCE \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Icore/c \
+            android/weft-core/src/main/cpp/weft_jni.c \
+            core/c/weft.c core/c/fanout.c core/c/fanout_simd.c \
+            -o /tmp/weft-jni/libweft_core.so
+
+      - name: Run unit + JNI tests
         working-directory: android
+        env:
+          WEFT_NATIVE_LIB: /tmp/weft-jni/libweft_core.so
+          WEFT_REQUIRE_JNI: "true"
         run: |
           chmod +x gradlew
-          ./gradlew test assembleRelease --stacktrace
+          ./gradlew test --stacktrace
+
+      - name: Assemble release AARs & APK
+        working-directory: android
+        run: ./gradlew assembleRelease --stacktrace
