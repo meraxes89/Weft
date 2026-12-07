@@ -113,6 +113,9 @@ fun WeftBenchAppScreen(
     val steward: Steward = viewModel()
     val session = remember(config, steward) { BenchSession(config, steward) }
     val context = LocalContext.current
+    session.resultFile = remember(context) {
+        context.getExternalFilesDir(null)?.let { java.io.File(it, "last_result.json") }
+    }
 
     DisposableEffect(session) {
         val activity = context as? ComponentActivity

@@ -133,6 +133,7 @@ class BenchSession(
     val gpuCmdDurHist = WeftNativeHist()
     @Volatile var activeDisplayModeId: Int = -1
     @Volatile var activeDisplayHz: Float = 0f
+    @Volatile var resultFile: java.io.File? = null
     private val frameMatchOut = LongArray(2)
     private var rssStartBytes = -1L
     private var kernelMicroBench = LongArray(6)
@@ -430,6 +431,13 @@ class BenchSession(
             append("\"alloc_audit_hot_count\":$auditHotCount,")
             append("\"alloc_audit_hot_bytes\":$auditHotBytes")
             append("}")
+        }
+        resultFile?.let { file ->
+            try {
+                file.parentFile?.mkdirs()
+                file.writeText(json)
+            } catch (_: Throwable) {
+            }
         }
         Log.i("WeftBench", "RESULT $json")
     }
