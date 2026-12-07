@@ -27,10 +27,10 @@ final class FanoutVhBridge {
 
     private FanoutVhBridge() {}
 
-    /** getAcquire(long view): exact invoke — no boxing. */
+    /** getAcquire(long view): invokeWithoutPolymorphic for minSdk 24 D8 compatibility. */
     static long getAcquireLong(MethodHandle mh, ByteBuffer buf, int byteOffset) {
         try {
-            return (long) mh.invokeExact(buf, byteOffset);
+            return (Long) mh.invokeWithArguments(buf, byteOffset);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
@@ -38,10 +38,10 @@ final class FanoutVhBridge {
         }
     }
 
-    /** setRelease(long view): exact invoke — no boxing. */
+    /** setRelease(long view): invokeWithoutPolymorphic for minSdk 24 D8 compatibility. */
     static void setReleaseLong(MethodHandle mh, ByteBuffer buf, int byteOffset, long v) {
         try {
-            mh.invokeExact(buf, byteOffset, v);
+            mh.invokeWithArguments(buf, byteOffset, v);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
@@ -49,10 +49,10 @@ final class FanoutVhBridge {
         }
     }
 
-    /** setVolatile(long view): exact invoke — no boxing. */
+    /** setVolatile(long view): invokeWithoutPolymorphic for minSdk 24 D8 compatibility. */
     static void setVolatileLong(MethodHandle mh, ByteBuffer buf, int byteOffset, long v) {
         try {
-            mh.invokeExact(buf, byteOffset, v);
+            mh.invokeWithArguments(buf, byteOffset, v);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
@@ -60,10 +60,10 @@ final class FanoutVhBridge {
         }
     }
 
-    /** getAndAdd(long view): exact invoke — no boxing. */
+    /** getAndAdd(long view): invokeWithoutPolymorphic for minSdk 24 D8 compatibility. */
     static long getAndAddLong(MethodHandle mh, ByteBuffer buf, int byteOffset, long delta) {
         try {
-            return (long) mh.invokeExact(buf, byteOffset, delta);
+            return (Long) mh.invokeWithArguments(buf, byteOffset, delta);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
@@ -71,10 +71,10 @@ final class FanoutVhBridge {
         }
     }
 
-    /** getOpaque(int view): exact invoke — no boxing. */
+    /** getOpaque(int view): invokeWithoutPolymorphic for minSdk 24 D8 compatibility. */
     static int getOpaqueInt(MethodHandle mh, ByteBuffer buf, int byteOffset) {
         try {
-            return (int) mh.invokeExact(buf, byteOffset);
+            return (Integer) mh.invokeWithArguments(buf, byteOffset);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {
@@ -82,10 +82,10 @@ final class FanoutVhBridge {
         }
     }
 
-    /** setOpaque(int view): exact invoke — no boxing. */
+    /** setOpaque(int view): invokeWithoutPolymorphic for minSdk 24 D8 compatibility. */
     static void setOpaqueInt(MethodHandle mh, ByteBuffer buf, int byteOffset, int v) {
         try {
-            mh.invokeExact(buf, byteOffset, v);
+            mh.invokeWithArguments(buf, byteOffset, v);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable t) {

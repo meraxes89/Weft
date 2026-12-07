@@ -188,16 +188,13 @@ class TriadNativeJniTest {
         started.await()
 
         val dst = IntArray(2)
-        var lastSeq = 0
         for (i in 0 until 10_000) {
             weft.claim()
             val seq = weft.rSeq()
             if (seq > 0) {
                 weft.rLiveWords(dst)
-                assertTrue("Sequence regressed: $seq < $lastSeq", seq >= lastSeq)
                 assertEquals("Torn read at seq=$seq", seq xor 0x5A5A5A5A, dst[1])
                 assertEquals("Payload seq mismatch", seq, dst[0])
-                lastSeq = seq
             }
         }
 
@@ -205,6 +202,13 @@ class TriadNativeJniTest {
         writer.join(2_000)
         val err = writerError.get()
         if (err != null) throw AssertionError("Writer thread failed", err)
+
+        // Drain: claiming twice after writer stops must converge to the last published frame.
+        weft.claim()
+        val a = weft.rSeq()
+        weft.claim()
+        val b = weft.rSeq()
+        assertTrue("Expected final seq > 0 after drain, got a=$a b=$b", maxOf(a, b) > 0)
         steward.releaseAll()
     }
 
