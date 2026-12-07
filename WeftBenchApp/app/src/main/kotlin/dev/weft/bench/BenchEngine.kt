@@ -7,7 +7,6 @@ import android.util.Log
 import dev.weft.FreshnessRing
 import dev.weft.PubResult
 import dev.weft.Steward
-import dev.weft.TriadNative
 import dev.weft.Weft
 import dev.weft.WeftFanoutBroadcaster
 import dev.weft.WeftFanoutReader
@@ -110,11 +109,11 @@ class BenchSession(
     // Weft Triad channel (native C11 backed when libweft_core.so is loaded)
     val weft: Weft = steward.weftSized(payloadBytes)
     val triadSlotChannel: WeftTriadSlotChannel? =
-        if (TriadNative.isLoaded && weft.isNativeBacked) WeftTriadSlotChannel(weft) else null
+        if (WeftNativeSys.isNativeLoaded && weft.isNativeBacked) WeftTriadSlotChannel(weft) else null
 
     // Wait-Free Hazard-Pin Fanout (8 slots, up to 6 zero-copy readers)
     val hpFanout: WeftHazardFanout? =
-        if (TriadNative.isLoaded) WeftHazardFanout(payloadBytes) else null
+        if (WeftNativeSys.isNativeLoaded) WeftHazardFanout(payloadBytes) else null
     val hpUiReader: WeftHazardReader? = hpFanout?.attachReader()
 
     // Legacy RFC 0004 Fan-out ring channel (kept for fallback if native not loaded)
@@ -326,7 +325,7 @@ class BenchSession(
                 val nowNs = WeftNativeSys.monoNs()
                 val remNs = nextTickNs - nowNs
                 if (remNs > 50_000L) {
-                    if (TriadNative.isLoaded) {
+                    if (WeftNativeSys.isNativeLoaded) {
                         WeftNativeSys.sleepAbsNs(nextTickNs)
                     } else if (remNs > 1_000_000L) {
                         try {
