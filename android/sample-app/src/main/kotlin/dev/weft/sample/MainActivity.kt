@@ -78,7 +78,7 @@ fun WeftSampleScreen(
     var lastSeq by remember { mutableLongStateOf(0L) }
     val drawTick = remember { mutableLongStateOf(0L) }
 
-    val isNative = remember(heddle) { heddle.weft.nativeHandle != 0L }
+    val isNative = remember(heddle) { heddle.weft.isNativeBacked }
 
     // Vsync-paced producer writing binary payload into the Triad channel:
     //   [0..3]   int: seq

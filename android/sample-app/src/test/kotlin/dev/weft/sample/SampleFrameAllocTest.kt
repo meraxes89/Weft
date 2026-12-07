@@ -23,7 +23,7 @@ class SampleFrameAllocTest {
         }
         val steward = Steward()
         val weft = steward.weft<ByteArray>(512)
-        assumeTrue("libweft_core not loaded on host; skipping native alloc test", weft.nativeHandle != 0L)
+        assumeTrue("libweft_core not loaded on host; skipping native alloc test", weft.isNativeBacked)
         try {
             assertZeroAllocAndBudget(weft, useLiveBuf = true)
         } finally {

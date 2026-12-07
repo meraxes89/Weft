@@ -54,7 +54,7 @@ class LmkReattachTest {
     fun stage_preDeathState() {
         val steward = Steward()
         val weft = steward.weft<ByteArray>(256) // CLEAN_REALLOCATE: backed by libweft_core.so
-        assertTrue("Expected native C11 handle on Android", weft.nativeHandle != 0L)
+        assertTrue("Expected native C11 handle on Android", weft.isNativeBacked)
 
         val seq = 7
         val payload = ByteArray(256) { i -> ((i * 31 + seq) and 0xFF).toByte() }
@@ -90,7 +90,7 @@ class LmkReattachTest {
         // --- RFC-0006 CLEAN_REALLOCATE: fresh process, fresh allocation ---
         val steward = Steward()
         val weft = steward.weft<ByteArray>(256)
-        assertTrue("Expected native C11 handle on Android", weft.nativeHandle != 0L)
+        assertTrue("Expected native C11 handle on Android", weft.isNativeBacked)
 
         // Zero stale pointers dereferenced: a full roundtrip through the
         // brand-new ring works; the old process's buffers are gone.

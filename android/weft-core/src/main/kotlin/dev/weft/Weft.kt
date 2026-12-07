@@ -50,6 +50,7 @@ class Weft(val payloadMax: Int, internal val nativeHandle: Long = 0L) {
     }
 
     val bufSize: Int = ((16 + payloadMax + 8 + 63) / 64) * 64
+    val isNativeBacked: Boolean get() = nativeHandle != 0L
     private val nativeReadBuf: ByteBuffer? = if (nativeHandle != 0L) {
         ByteBuffer.allocateDirect(payloadMax).order(ByteOrder.LITTLE_ENDIAN)
     } else null
