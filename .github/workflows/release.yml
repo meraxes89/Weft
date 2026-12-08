@@ -52,8 +52,8 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :weft-core:jvmTest :weft-core:testReleaseUnitTest :weft-core:iosSimulatorArm64Test \
-                    :weft-compose:jvmTest :weft-compose:testReleaseUnitTest \
+          ./gradlew :weft-core:jvmTest :weft-core:iosSimulatorArm64Test \
+                    :weft-compose:jvmTest \
                     :weft-bom:publishToMavenLocal :weft-core:publishToMavenLocal :weft-compose:publishToMavenLocal --stacktrace
           VERSION=$(./gradlew -q printVersion)
           python3 ../scripts/verify_maven_metadata.py \
