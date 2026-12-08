@@ -56,10 +56,10 @@ internal abstract class BaseWeftDrawNode(
     protected var activeProdTsNs: Long = 0L
         private set
 
-    override var claimEpoch: Long = 0L
-        private set
-    override var lastClaimFrameNanos: Long = 0L
-        private set
+    private var claimCount: Long = 0L
+    override val claimEpoch: Long get() = claimCount
+    private var lastClaimNanos: Long = 0L
+    override val lastClaimFrameNanos: Long get() = lastClaimNanos
 
     /** Mirrors [Modifier.Node.isAttached] without requiring a Compose coordinator (headless tests). */
     internal var attached: Boolean = false
@@ -190,8 +190,8 @@ internal abstract class BaseWeftDrawNode(
             activeFrameNanos = frameTimeNanos
             val prodTs = source.slotProdTimestampNs(nextSlot)
             activeProdTsNs = prodTs
-            claimEpoch++
-            lastClaimFrameNanos = frameTimeNanos
+            claimCount++
+            lastClaimNanos = frameTimeNanos
             freshnessRing?.record(frameTimeNanos, prodTs, claimStartNs)
 
             if (onSlotClaimed(nextSlot, frameTimeNanos, prodTs)) {
@@ -230,8 +230,8 @@ internal abstract class BaseWeftDrawNode(
             activeFrameNanos = nowNanos
             val prodTs = source.slotProdTimestampNs(nextSlot)
             activeProdTsNs = prodTs
-            claimEpoch++
-            lastClaimFrameNanos = nowNanos
+            claimCount++
+            lastClaimNanos = nowNanos
             if (onSlotClaimed(nextSlot, nowNanos, prodTs)) {
                 invalidator.invalidateDraw()
             }
@@ -249,8 +249,8 @@ internal abstract class BaseWeftDrawNode(
             activeFrameNanos = System.nanoTime()
             val prodTs = source.slotProdTimestampNs(lateSlot)
             activeProdTsNs = prodTs
-            claimEpoch++
-            lastClaimFrameNanos = activeFrameNanos
+            claimCount++
+            lastClaimNanos = activeFrameNanos
             if (onSlotClaimed(lateSlot, activeFrameNanos, prodTs)) {
                 invalidator.invalidateDraw()
             }

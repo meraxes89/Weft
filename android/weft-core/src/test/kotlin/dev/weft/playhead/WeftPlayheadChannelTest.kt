@@ -41,6 +41,12 @@ class WeftPlayheadChannelTest {
         }
     }
 
+    private fun WeftSlotReader.closeIfAutoCloseable() {
+        // Channel readers are hazard-pinned (WeftHazardReader : AutoCloseable);
+        // the WeftSlotReader interface itself does not declare close().
+        if (this is AutoCloseable) close()
+    }
+
     @Test
     fun publishRoundtripThroughLayoutAndExtrapolator() {
         assumeTrue("libweft_core not loaded on host; skipping JNI test", ensureNativeOrSkip())
@@ -104,7 +110,7 @@ class WeftPlayheadChannelTest {
                 assertTrue(WeftPlayheadLayout.isPlaying(seekFlags))
                 assertEquals(1, WeftPlayheadLayout.readSeekEpoch(seekBuf))
             } finally {
-                reader.close()
+                reader.closeIfAutoCloseable()
             }
         }
     }
@@ -132,8 +138,8 @@ class WeftPlayheadChannelTest {
                     WeftPlayheadLayout.readPositionMs(r2.byteView(s2)),
                 )
             } finally {
-                r1.close()
-                r2.close()
+                r1.closeIfAutoCloseable()
+                r2.closeIfAutoCloseable()
             }
         }
     }
