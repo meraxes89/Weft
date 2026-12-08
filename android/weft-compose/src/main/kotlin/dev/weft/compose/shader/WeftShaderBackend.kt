@@ -127,7 +127,7 @@ internal object Blur31Backend : WeftShaderBackend {
         if (cached != null) return cached
         val radius = bucket * STEP_PX
         val effect = AndroidRenderEffect
-            .createBlurEffect(radius, radius)
+            .createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
             .asComposeRenderEffect()
         cache.put(bucket, effect)
         return effect

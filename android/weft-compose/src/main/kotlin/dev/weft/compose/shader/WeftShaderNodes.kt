@@ -34,11 +34,9 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.layout.Constraints
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.placeWithLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.invalidateDraw
@@ -46,6 +44,7 @@ import androidx.compose.ui.node.invalidateLayer
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.requireLayoutDirection
+import androidx.compose.ui.unit.Constraints
 import dev.weft.FreshnessRing
 import dev.weft.WeftSlotReader
 import dev.weft.compose.pacer.WeftClaimSource
