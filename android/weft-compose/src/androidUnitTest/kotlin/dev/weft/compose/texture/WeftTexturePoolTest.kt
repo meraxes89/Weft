@@ -1,6 +1,7 @@
 package dev.weft.compose.texture
 
-import androidx.compose.ui.graphics.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import kotlinx.coroutines.runBlocking
