@@ -26,6 +26,7 @@ class WeftCanvasNodeTest {
         override fun slotProdTimestampNs(slot: Int): Long = (slot + 1) * 1000L
         override fun floatView(slot: Int): FloatBuffer = fBuf
         override fun intView(slot: Int): IntBuffer = iBuf
+        override fun byteView(slot: Int): ByteBuffer = buf
     }
 
     @Test
