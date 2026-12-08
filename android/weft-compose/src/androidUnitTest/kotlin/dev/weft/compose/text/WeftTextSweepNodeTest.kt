@@ -187,6 +187,57 @@ class WeftTextSweepNodeTest {
         }
     }
 
+    @Test
+    fun `firstWord_staysIncludedInLineSweptBounds_andLiftedWipesForward`() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val measurer = TextMeasurer(
+            defaultFontFamilyResolver = androidx.compose.ui.text.font.createFontFamilyResolver(context),
+            defaultDensity = androidx.compose.ui.unit.Density(1f),
+            defaultLayoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+            cacheSize = 8,
+        )
+        val layout = measurer.measure(
+            text = AnnotatedString("Hello world today"),
+            style = TextStyle(fontSize = 28.sp),
+            constraints = Constraints(maxWidth = 800),
+        )
+        val segments = WeftSweepSegments(
+            startChars = intArrayOf(0, 6, 12),
+            endChars = intArrayOf(5, 11, 17),
+            startMs = longArrayOf(1000L, 2000L, 3000L),
+            endMs = longArrayOf(2000L, 3000L, 4000L),
+        )
+        val compiled = WeftCompiledTextSweep.compile(layout, segments, verticalClipPadPx = 4f)
+        val style = WeftTextSweepStyle(
+            unsungColor = Color(0x40FFFFFF),
+            sungColor = Color.White,
+            glowPalette = WeftGlowPalette(Color.White, blurRadiusPx = 6f, maxAlpha = 0.8f),
+            enableWordLift = true,
+            maxLiftPx = -3f,
+            maxScale = 1.04f,
+            featherWidthPx = 12f,
+        )
+        val kernel = WeftSweepDrawKernel()
+        val bmp = android.graphics.Bitmap.createBitmap(
+            800,
+            200,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = androidx.compose.ui.graphics.Canvas(android.graphics.Canvas(bmp))
+
+        // Mid-word 0: lineSweptLeft must anchor at span 0's left edge, not frontier
+        kernel.drawActiveSweep(canvas, posMs = 1500L, c = compiled, style = style)
+        assertTrue(kernel.lineHasSweepForTest(0))
+        assertEquals(compiled.spanLeft[0], kernel.lineSweptLeftForTest(0), 0.01f)
+        assertTrue(kernel.lineSweptRightForTest(0) > compiled.spanLeft[0])
+
+        // Mid-word 1: lineSweptLeft must STILL include word 0's left edge
+        kernel.drawActiveSweep(canvas, posMs = 2500L, c = compiled, style = style)
+        assertTrue(kernel.lineHasSweepForTest(0))
+        assertEquals(compiled.spanLeft[0], kernel.lineSweptLeftForTest(0), 0.01f)
+        assertTrue(kernel.lineSweptRightForTest(0) > compiled.spanLeft[1])
+    }
+
     private class RowWindow(
         val lineStartMs: Long,
         val lineEndMs: Long,

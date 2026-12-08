@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-08
+
+### Fixed
+- **First-word sweep bounds, lifted-word clip orientation & soft wipe feathering (`weft-compose`, `WeftTextSweepNodes.kt`):** Extracted `WeftSweepDrawKernel` shared by `WeftTextSweepNode` and `WeftTextSweepStandaloneNode`; fixed Step A per-line swept bounds to expand `[spanLeft[i], frontier]` (LTR) / `[frontier, spanRight[i]]` (RTL) so word `0` on every visual line stays painted in `sungColor`; fixed the inverted `unsungColor` / `sungColor` `clipRect`s in Step D for both LTR and RTL lifted words; added `WeftTextSweepStyle.featherWidthPx` (default `14f`) with a pre-allocated 5-step soft wipe across the moving frontier (`0 B/frame`), backed by `WeftTextSweepNodeTest`.
+- **R8 `@CriticalNative` JNI keep rule (`weft-core`, `consumer-rules.pro`):** Added `-keep class dev.weft.CriticalNativeBridge { *; }` so downstream R8 builds never strip uncalled `@CriticalNative` methods registered atomically by `JNI_OnLoad` `RegisterNatives`.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

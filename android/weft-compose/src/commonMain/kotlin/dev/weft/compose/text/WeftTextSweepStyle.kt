@@ -47,4 +47,6 @@ public data class WeftTextSweepStyle(
     val verticalClipPadPx: Float = 8f,
     /** Dead-reckoning extrapolation clamp for the playhead. */
     val maxExtrapolationMs: Long = 250L,
+    /** Soft wipe feather width in px across the moving sweep frontier (`0f` = hard edge). */
+    val featherWidthPx: Float = 14f,
 )

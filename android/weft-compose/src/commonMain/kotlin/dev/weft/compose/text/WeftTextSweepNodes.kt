@@ -61,16 +61,8 @@ internal class WeftTextSweepNode(
     private var lastDrawnBucket: Int = Int.MIN_VALUE
     private var needsInitialSnap: Boolean = true
 
-    // Per-draw scratch (sized once per compile, never per frame)
-    private var lineSweptLeft: FloatArray = FloatArray(0)
-    private var lineSweptRight: FloatArray = FloatArray(0)
-    private var lineHasSweep: BooleanArray = BooleanArray(0)
-    private val liftedSpanIndices = IntArray(MAX_LIFTED_SPANS)
-    private val liftedScale = FloatArray(MAX_LIFTED_SPANS)
-    private val liftedDy = FloatArray(MAX_LIFTED_SPANS)
-    private val liftedGlow = FloatArray(MAX_LIFTED_SPANS)
-    private val liftedFrontierX = FloatArray(MAX_LIFTED_SPANS)
-    private var liftedCount = 0
+    // Per-draw kernel (sized once per compile, 0 B/frame)
+    private val drawKernel = WeftSweepDrawKernel()
 
     // Test/telemetry hooks
     internal var invalidateDrawCount: Long = 0L
@@ -93,7 +85,7 @@ internal class WeftTextSweepNode(
         hub = newHub
         if (newCompiled !== compiled) {
             compiled = newCompiled
-            resizeScratch(newCompiled.lineCount)
+            drawKernel.resizeScratch(newCompiled.lineCount)
             needsInitialSnap = true
             lastDrawnBucket = Int.MIN_VALUE
         }
@@ -101,16 +93,8 @@ internal class WeftTextSweepNode(
         extractPlayhead = newExtractor
     }
 
-    private fun resizeScratch(lineCount: Int) {
-        if (lineSweptLeft.size != lineCount) {
-            lineSweptLeft = FloatArray(lineCount)
-            lineSweptRight = FloatArray(lineCount)
-            lineHasSweep = BooleanArray(lineCount)
-        }
-    }
-
     override fun onAttach() {
-        resizeScratch(compiled.lineCount)
+        drawKernel.resizeScratch(compiled.lineCount)
         subscribed = true
         hub.attach(this)
     }
@@ -180,165 +164,14 @@ internal class WeftTextSweepNode(
     }
 
     override fun ContentDrawScope.draw() {
-        val bucket = lastDrawnBucket
-        when (bucket) {
-            WeftTemporalBucket.BEFORE -> {
-                paintParagraph(drawContext.canvas, compiled.layoutResult, style.unsungColor, null)
-            }
-            WeftTemporalBucket.AFTER -> {
-                paintParagraph(drawContext.canvas, compiled.layoutResult, style.sungColor, null)
-            }
-            else -> drawActiveSweep(drawContext.canvas)
-        }
+        drawKernel.draw(
+            canvas = drawContext.canvas,
+            bucket = lastDrawnBucket,
+            posMs = currentPosMs,
+            compiled = compiled,
+            style = style,
+        )
         drawContent()
-    }
-
-    /** Spec §2.4 Step A–D: the 3-pass active sweep, strictly 0 B/frame. */
-    private fun drawActiveSweep(
-        canvas: Canvas,
-    ) {
-        val posMs = currentPosMs
-        val c = compiled
-
-        // ---- Step A: line frontiers & lifted spans (pure float math, 0 B) ----
-        for (line in 0 until c.lineCount) {
-            lineHasSweep[line] = false
-            lineSweptLeft[line] = c.lineLeft[line]
-            lineSweptRight[line] = c.lineLeft[line]
-        }
-        liftedCount = 0
-        for (i in 0 until c.spanCount) {
-            val progress = WeftSweepMath.segmentProgress(
-                posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
-            )
-            if (progress <= 0f) continue
-            val frontier = WeftSweepMath.sweepFrontierX(
-                c.spanLeft[i], c.spanRight[i], progress, c.spanIsRtl[i],
-            )
-            val line = c.spanLine[i]
-            if (lineHasSweep[line]) {
-                // Extend the resting swept range of this visual line
-                if (frontier < lineSweptLeft[line]) lineSweptLeft[line] = frontier
-                if (frontier > lineSweptRight[line]) lineSweptRight[line] = frontier
-            } else {
-                lineHasSweep[line] = true
-                lineSweptLeft[line] = frontier
-                lineSweptRight[line] = frontier
-            }
-
-            if (style.enableWordLift && liftedCount < MAX_LIFTED_SPANS) {
-                val env = WeftSweepMath.emphasisEnvelope(
-                    posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
-                    style.attackMs, style.tailMs,
-                ) * c.spanEmphasis[i]
-                if (env > 0.01f) {
-                    val k = liftedCount
-                    liftedSpanIndices[k] = i
-                    liftedDy[k] = style.maxLiftPx * env
-                    liftedScale[k] = 1f + (style.maxScale - 1f) * env
-                    liftedGlow[k] = env
-                    liftedFrontierX[k] = frontier
-                    liftedCount++
-                }
-            }
-        }
-
-        // ---- Step B: Pass 1 — unsung base with ghost-free punch-out ----
-        if (liftedCount > 0) {
-            canvas.save()
-            for (k in 0 until liftedCount) {
-                val i = liftedSpanIndices[k]
-                canvas.clipRect(c.spanLeft[i], c.spanTop[i], c.spanRight[i], c.spanBottom[i], ClipOp.Difference)
-            }
-            paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
-            canvas.restore()
-        } else {
-            paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
-        }
-
-        // ---- Step C: Pass 2 — resting swept text per visual line + resting glow ----
-        val restingGlow = style.glowPalette?.shadowFor(RESTING_GLOW_INTENSITY)
-        for (line in 0 until c.lineCount) {
-            if (!lineHasSweep[line]) continue // line 2 of a 3-line lyric stays dim!
-            canvas.save()
-            canvas.clipRect(
-                lineSweptLeft[line], c.lineTop[line],
-                lineSweptRight[line], c.lineBottom[line],
-            )
-            // Punch out lifted spans residing on this line
-            for (k in 0 until liftedCount) {
-                val i = liftedSpanIndices[k]
-                if (c.spanLine[i] == line) {
-                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], c.spanRight[i], c.spanBottom[i], ClipOp.Difference)
-                }
-            }
-            paintParagraph(canvas, c.layoutResult, style.sungColor, restingGlow)
-            canvas.restore()
-        }
-
-        // ---- Step D: Pass 3 — active lifted/bouncing segments (0–2 iterations) ----
-        for (k in 0 until liftedCount) {
-            val i = liftedSpanIndices[k]
-            val progress = WeftSweepMath.segmentProgress(
-                posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
-            )
-            val cx = (c.spanLeft[i] + c.spanRight[i]) * 0.5f
-            val cy = (c.spanTop[i] + c.spanBottom[i]) * 0.5f
-            val glow = style.glowPalette?.shadowFor(liftedGlow[k])
-
-            canvas.save()
-            canvas.translate(0f, liftedDy[k])
-            canvas.translate(cx, cy)
-            canvas.scale(liftedScale[k], liftedScale[k])
-            canvas.translate(-cx, -cy)
-
-            // Unswept half of the lifted word (if progress < 1)
-            if (progress < 1f) {
-                canvas.save()
-                if (c.spanIsRtl[i]) {
-                    canvas.clipRect(liftedFrontierX[k], c.spanTop[i], c.spanRight[i], c.spanBottom[i])
-                } else {
-                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], liftedFrontierX[k], c.spanBottom[i])
-                }
-                paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
-                canvas.restore()
-            }
-            // Swept half of the lifted word (if progress > 0)
-            if (progress > 0f) {
-                canvas.save()
-                if (c.spanIsRtl[i]) {
-                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], liftedFrontierX[k], c.spanBottom[i])
-                } else {
-                    canvas.clipRect(liftedFrontierX[k], c.spanTop[i], c.spanRight[i], c.spanBottom[i])
-                }
-                paintParagraph(canvas, c.layoutResult, style.sungColor, glow)
-                canvas.restore()
-            }
-            canvas.restore()
-        }
-    }
-
-    /**
-     * 0 B wrapper: `multiParagraph.paint(canvas, color, shadow)` — the Kotlin
-     * signature is `paint(canvas, color, shadow, textDecoration = None,
-     * drawStyle = null)` on `drawContext.canvas`.
-     */
-    private fun paintParagraph(
-        canvas: androidx.compose.ui.graphics.Canvas,
-        layoutResult: TextLayoutResult,
-        color: androidx.compose.ui.graphics.Color,
-        shadow: androidx.compose.ui.graphics.Shadow?,
-    ) {
-        if (shadow != null) {
-            layoutResult.multiParagraph.paint(canvas, color, shadow, null, null)
-        } else {
-            layoutResult.multiParagraph.paint(canvas, color, null, null, null)
-        }
-    }
-
-    private companion object {
-        const val MAX_LIFTED_SPANS = 16
-        const val RESTING_GLOW_INTENSITY = 0.35f
     }
 }
 
@@ -443,16 +276,8 @@ internal class WeftTextSweepStandaloneNode(
     private var lastDrawnBucket: Int = Int.MIN_VALUE
     private var needsInitialSnap: Boolean = true
 
-    // Draw scratch (same layout as the hub node)
-    private var lineSweptLeft: FloatArray = FloatArray(0)
-    private var lineSweptRight: FloatArray = FloatArray(0)
-    private var lineHasSweep: BooleanArray = BooleanArray(0)
-    private val liftedSpanIndices = IntArray(MAX_LIFTED_SPANS)
-    private val liftedScale = FloatArray(MAX_LIFTED_SPANS)
-    private val liftedDy = FloatArray(MAX_LIFTED_SPANS)
-    private val liftedGlow = FloatArray(MAX_LIFTED_SPANS)
-    private val liftedFrontierX = FloatArray(MAX_LIFTED_SPANS)
-    private var liftedCount = 0
+    // Per-draw kernel (same 0 B/frame implementation as WeftTextSweepNode)
+    private val drawKernel = WeftSweepDrawKernel()
 
     internal var invalidateDrawCount: Long = 0L
         private set
@@ -480,7 +305,7 @@ internal class WeftTextSweepStandaloneNode(
         }
         if (newCompiled !== compiled) {
             compiled = newCompiled
-            resizeScratch(newCompiled.lineCount)
+            drawKernel.resizeScratch(newCompiled.lineCount)
             needsInitialSnap = true
             lastDrawnBucket = Int.MIN_VALUE
         }
@@ -505,7 +330,7 @@ internal class WeftTextSweepStandaloneNode(
 
     override fun onAttach() {
         attachedOnce = true
-        resizeScratch(compiled.lineCount)
+        drawKernel.resizeScratch(compiled.lineCount)
         claimImmediate()
         if (enabled) scheduleFrame()
     }
@@ -645,160 +470,20 @@ internal class WeftTextSweepStandaloneNode(
         }
     }
 
-    private fun resizeScratch(lineCount: Int) {
-        if (lineSweptLeft.size != lineCount) {
-            lineSweptLeft = FloatArray(lineCount)
-            lineSweptRight = FloatArray(lineCount)
-            lineHasSweep = BooleanArray(lineCount)
-        }
-    }
-
     override fun ContentDrawScope.draw() {
-        val bucket = lastDrawnBucket
-        when (bucket) {
-            WeftTemporalBucket.BEFORE ->
-                paintParagraph(drawContext.canvas, compiled.layoutResult, style.unsungColor, null)
-            WeftTemporalBucket.AFTER ->
-                paintParagraph(drawContext.canvas, compiled.layoutResult, style.sungColor, null)
-            else -> drawActiveSweep(drawContext.canvas)
-        }
+        drawKernel.draw(
+            canvas = drawContext.canvas,
+            bucket = lastDrawnBucket,
+            posMs = currentPosMs,
+            compiled = compiled,
+            style = style,
+        )
         drawContent()
-    }
-
-    private fun drawActiveSweep(
-        canvas: Canvas,
-    ) {
-        // Identical 3-pass pipeline as WeftTextSweepNode — kept in sync by
-        // WeftTextSweepDrawTest (same assertions on both drivers).
-        val posMs = currentPosMs
-        val c = compiled
-
-        for (line in 0 until c.lineCount) {
-            lineHasSweep[line] = false
-            lineSweptLeft[line] = c.lineLeft[line]
-            lineSweptRight[line] = c.lineLeft[line]
-        }
-        liftedCount = 0
-        for (i in 0 until c.spanCount) {
-            val progress = WeftSweepMath.segmentProgress(
-                posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
-            )
-            if (progress <= 0f) continue
-            val frontier = WeftSweepMath.sweepFrontierX(
-                c.spanLeft[i], c.spanRight[i], progress, c.spanIsRtl[i],
-            )
-            val line = c.spanLine[i]
-            if (lineHasSweep[line]) {
-                if (frontier < lineSweptLeft[line]) lineSweptLeft[line] = frontier
-                if (frontier > lineSweptRight[line]) lineSweptRight[line] = frontier
-            } else {
-                lineHasSweep[line] = true
-                lineSweptLeft[line] = frontier
-                lineSweptRight[line] = frontier
-            }
-            if (style.enableWordLift && liftedCount < MAX_LIFTED_SPANS) {
-                val env = WeftSweepMath.emphasisEnvelope(
-                    posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
-                    style.attackMs, style.tailMs,
-                ) * c.spanEmphasis[i]
-                if (env > 0.01f) {
-                    val k = liftedCount
-                    liftedSpanIndices[k] = i
-                    liftedDy[k] = style.maxLiftPx * env
-                    liftedScale[k] = 1f + (style.maxScale - 1f) * env
-                    liftedGlow[k] = env
-                    liftedFrontierX[k] = frontier
-                    liftedCount++
-                }
-            }
-        }
-
-        if (liftedCount > 0) {
-            canvas.save()
-            for (k in 0 until liftedCount) {
-                val i = liftedSpanIndices[k]
-                canvas.clipRect(c.spanLeft[i], c.spanTop[i], c.spanRight[i], c.spanBottom[i], ClipOp.Difference)
-            }
-            paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
-            canvas.restore()
-        } else {
-            paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
-        }
-
-        val restingGlow = style.glowPalette?.shadowFor(RESTING_GLOW_INTENSITY)
-        for (line in 0 until c.lineCount) {
-            if (!lineHasSweep[line]) continue
-            canvas.save()
-            canvas.clipRect(
-                lineSweptLeft[line], c.lineTop[line],
-                lineSweptRight[line], c.lineBottom[line],
-            )
-            for (k in 0 until liftedCount) {
-                val i = liftedSpanIndices[k]
-                if (c.spanLine[i] == line) {
-                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], c.spanRight[i], c.spanBottom[i], ClipOp.Difference)
-                }
-            }
-            paintParagraph(canvas, c.layoutResult, style.sungColor, restingGlow)
-            canvas.restore()
-        }
-
-        for (k in 0 until liftedCount) {
-            val i = liftedSpanIndices[k]
-            val progress = WeftSweepMath.segmentProgress(
-                posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
-            )
-            val cx = (c.spanLeft[i] + c.spanRight[i]) * 0.5f
-            val cy = (c.spanTop[i] + c.spanBottom[i]) * 0.5f
-            val glow = style.glowPalette?.shadowFor(liftedGlow[k])
-
-            canvas.save()
-            canvas.translate(0f, liftedDy[k])
-            canvas.translate(cx, cy)
-            canvas.scale(liftedScale[k], liftedScale[k])
-            canvas.translate(-cx, -cy)
-            if (progress < 1f) {
-                canvas.save()
-                if (c.spanIsRtl[i]) {
-                    canvas.clipRect(liftedFrontierX[k], c.spanTop[i], c.spanRight[i], c.spanBottom[i])
-                } else {
-                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], liftedFrontierX[k], c.spanBottom[i])
-                }
-                paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
-                canvas.restore()
-            }
-            if (progress > 0f) {
-                canvas.save()
-                if (c.spanIsRtl[i]) {
-                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], liftedFrontierX[k], c.spanBottom[i])
-                } else {
-                    canvas.clipRect(liftedFrontierX[k], c.spanTop[i], c.spanRight[i], c.spanBottom[i])
-                }
-                paintParagraph(canvas, c.layoutResult, style.sungColor, glow)
-                canvas.restore()
-            }
-            canvas.restore()
-        }
-    }
-
-    private fun paintParagraph(
-        canvas: androidx.compose.ui.graphics.Canvas,
-        layoutResult: TextLayoutResult,
-        color: androidx.compose.ui.graphics.Color,
-        shadow: androidx.compose.ui.graphics.Shadow?,
-    ) {
-        if (shadow != null) {
-            layoutResult.multiParagraph.paint(canvas, color, shadow, null, null)
-        } else {
-            layoutResult.multiParagraph.paint(canvas, color, null, null, null)
-        }
     }
 
     private companion object {
         const val SLOT_NONE_SENTINEL = -1
         const val SLOT_CLOSED_SENTINEL = -2
-        const val MAX_LIFTED_SPANS = 16
-        const val RESTING_GLOW_INTENSITY = 0.35f
     }
 }
 
@@ -861,5 +546,286 @@ private data class WeftTextSweepStandaloneElement(
         properties["enabled"] = enabled
         properties["idlePolicy"] = idlePolicy
         properties["segmentCount"] = segments.count
+    }
+}
+
+/**
+ * Shared 0 B/frame draw kernel used by both [WeftTextSweepNode] and
+ * [WeftTextSweepStandaloneNode]. Computes per-line swept bounds (including the
+ * first word `[spanLeft, frontier]` / `[frontier, spanRight]`), punches out
+ * active lifted spans, and renders a soft feathered wipe across the moving
+ * frontier without per-frame allocations.
+ */
+internal class WeftSweepDrawKernel {
+    private var lineSweptLeft: FloatArray = FloatArray(0)
+    private var lineSweptRight: FloatArray = FloatArray(0)
+    private var lineHasSweep: BooleanArray = BooleanArray(0)
+    private var lineHasActiveEdge: BooleanArray = BooleanArray(0)
+    private var lineActiveFrontierX: FloatArray = FloatArray(0)
+    private var lineActiveSpanLeft: FloatArray = FloatArray(0)
+    private var lineActiveSpanRight: FloatArray = FloatArray(0)
+    private var lineActiveIsRtl: BooleanArray = BooleanArray(0)
+
+    private val liftedSpanIndices = IntArray(MAX_LIFTED_SPANS)
+    private val liftedScale = FloatArray(MAX_LIFTED_SPANS)
+    private val liftedDy = FloatArray(MAX_LIFTED_SPANS)
+    private val liftedGlow = FloatArray(MAX_LIFTED_SPANS)
+    private val liftedFrontierX = FloatArray(MAX_LIFTED_SPANS)
+    private val liftedProgress = FloatArray(MAX_LIFTED_SPANS)
+    private var liftedCount = 0
+
+    private var cachedStyle: WeftTextSweepStyle? = null
+    private val featherSungColors = Array(FEATHER_STEPS) { androidx.compose.ui.graphics.Color.Transparent }
+
+    fun resizeScratch(lineCount: Int) {
+        if (lineSweptLeft.size != lineCount) {
+            lineSweptLeft = FloatArray(lineCount)
+            lineSweptRight = FloatArray(lineCount)
+            lineHasSweep = BooleanArray(lineCount)
+            lineHasActiveEdge = BooleanArray(lineCount)
+            lineActiveFrontierX = FloatArray(lineCount)
+            lineActiveSpanLeft = FloatArray(lineCount)
+            lineActiveSpanRight = FloatArray(lineCount)
+            lineActiveIsRtl = BooleanArray(lineCount)
+        }
+    }
+
+    private fun ensureFeatherColors(style: WeftTextSweepStyle) {
+        if (cachedStyle === style) return
+        cachedStyle = style
+        val baseAlpha = style.sungColor.alpha
+        for (s in 0 until FEATHER_STEPS) {
+            val frac = 1f - (s + 0.5f) / FEATHER_STEPS
+            featherSungColors[s] = style.sungColor.copy(alpha = baseAlpha * frac)
+        }
+    }
+
+    fun draw(
+        canvas: Canvas,
+        bucket: Int,
+        posMs: Long,
+        compiled: WeftCompiledTextSweep,
+        style: WeftTextSweepStyle,
+    ) {
+        when (bucket) {
+            WeftTemporalBucket.BEFORE ->
+                paintParagraph(canvas, compiled.layoutResult, style.unsungColor, null)
+            WeftTemporalBucket.AFTER ->
+                paintParagraph(canvas, compiled.layoutResult, style.sungColor, null)
+            else -> drawActiveSweep(canvas, posMs, compiled, style)
+        }
+    }
+
+    /** Spec §2.4 Step A–D: the 3-pass active sweep, strictly 0 B/frame. */
+    internal fun drawActiveSweep(
+        canvas: Canvas,
+        posMs: Long,
+        c: WeftCompiledTextSweep,
+        style: WeftTextSweepStyle,
+    ) {
+        resizeScratch(c.lineCount)
+        ensureFeatherColors(style)
+
+        // ---- Step A: line frontiers & lifted spans (pure float math, 0 B) ----
+        for (line in 0 until c.lineCount) {
+            lineHasSweep[line] = false
+            lineHasActiveEdge[line] = false
+            lineSweptLeft[line] = c.lineLeft[line]
+            lineSweptRight[line] = c.lineLeft[line]
+        }
+        liftedCount = 0
+        for (i in 0 until c.spanCount) {
+            val progress = WeftSweepMath.segmentProgress(
+                posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
+            )
+            if (progress <= 0f) continue
+            val frontier = WeftSweepMath.sweepFrontierX(
+                c.spanLeft[i], c.spanRight[i], progress, c.spanIsRtl[i],
+            )
+            val spanSweptLeft = if (c.spanIsRtl[i]) frontier else c.spanLeft[i]
+            val spanSweptRight = if (c.spanIsRtl[i]) c.spanRight[i] else frontier
+            val line = c.spanLine[i]
+            if (lineHasSweep[line]) {
+                if (spanSweptLeft < lineSweptLeft[line]) lineSweptLeft[line] = spanSweptLeft
+                if (spanSweptRight > lineSweptRight[line]) lineSweptRight[line] = spanSweptRight
+            } else {
+                lineHasSweep[line] = true
+                lineSweptLeft[line] = spanSweptLeft
+                lineSweptRight[line] = spanSweptRight
+            }
+            if (progress < 1f) {
+                lineHasActiveEdge[line] = true
+                lineActiveFrontierX[line] = frontier
+                lineActiveSpanLeft[line] = c.spanLeft[i]
+                lineActiveSpanRight[line] = c.spanRight[i]
+                lineActiveIsRtl[line] = c.spanIsRtl[i]
+            }
+
+            if (style.enableWordLift && liftedCount < MAX_LIFTED_SPANS) {
+                val env = WeftSweepMath.emphasisEnvelope(
+                    posMs.toDouble(), c.spanStartMs[i], c.spanEndMs[i],
+                    style.attackMs, style.tailMs,
+                ) * c.spanEmphasis[i]
+                if (env > 0.01f) {
+                    val k = liftedCount
+                    liftedSpanIndices[k] = i
+                    liftedDy[k] = style.maxLiftPx * env
+                    liftedScale[k] = 1f + (style.maxScale - 1f) * env
+                    liftedGlow[k] = env
+                    liftedFrontierX[k] = frontier
+                    liftedProgress[k] = progress
+                    liftedCount++
+                }
+            }
+        }
+
+        // ---- Step B: Pass 1 — unsung base with ghost-free punch-out ----
+        if (liftedCount > 0) {
+            canvas.save()
+            for (k in 0 until liftedCount) {
+                val i = liftedSpanIndices[k]
+                canvas.clipRect(c.spanLeft[i], c.spanTop[i], c.spanRight[i], c.spanBottom[i], ClipOp.Difference)
+            }
+            paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
+            canvas.restore()
+        } else {
+            paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
+        }
+
+        // ---- Step C: Pass 2 — resting swept text per visual line + resting glow ----
+        val restingGlow = style.glowPalette?.shadowFor(RESTING_GLOW_INTENSITY)
+        for (line in 0 until c.lineCount) {
+            if (!lineHasSweep[line]) continue
+            if (!style.enableWordLift && lineHasActiveEdge[line] && style.featherWidthPx > 0f) {
+                val isRtl = lineActiveIsRtl[line]
+                val spanW = (lineActiveSpanRight[line] - lineActiveSpanLeft[line]).coerceAtLeast(0f)
+                val halfFeather = minOf(style.featherWidthPx * 0.5f, spanW * 0.35f)
+                val bandStart = (lineActiveFrontierX[line] - halfFeather).coerceAtLeast(lineActiveSpanLeft[line])
+                val bandEnd = (lineActiveFrontierX[line] + halfFeather).coerceAtMost(lineActiveSpanRight[line])
+                val coreLeft = if (isRtl) bandEnd else lineSweptLeft[line]
+                val coreRight = if (isRtl) lineSweptRight[line] else bandStart
+                if (coreRight > coreLeft) {
+                    canvas.save()
+                    canvas.clipRect(coreLeft, c.lineTop[line], coreRight, c.lineBottom[line])
+                    paintParagraph(canvas, c.layoutResult, style.sungColor, restingGlow)
+                    canvas.restore()
+                }
+                if (bandEnd > bandStart + 0.5f) {
+                    drawFeatherBand(canvas, c.layoutResult, bandStart, bandEnd, c.lineTop[line], c.lineBottom[line], isRtl)
+                }
+                continue
+            }
+
+            canvas.save()
+            canvas.clipRect(
+                lineSweptLeft[line], c.lineTop[line],
+                lineSweptRight[line], c.lineBottom[line],
+            )
+            for (k in 0 until liftedCount) {
+                val i = liftedSpanIndices[k]
+                if (c.spanLine[i] == line) {
+                    canvas.clipRect(c.spanLeft[i], c.spanTop[i], c.spanRight[i], c.spanBottom[i], ClipOp.Difference)
+                }
+            }
+            paintParagraph(canvas, c.layoutResult, style.sungColor, restingGlow)
+            canvas.restore()
+        }
+
+        // ---- Step D: Pass 3 — active lifted/bouncing segments ----
+        for (k in 0 until liftedCount) {
+            val i = liftedSpanIndices[k]
+            val progress = liftedProgress[k]
+            val frontier = liftedFrontierX[k]
+            val isRtl = c.spanIsRtl[i]
+            val cx = (c.spanLeft[i] + c.spanRight[i]) * 0.5f
+            val cy = (c.spanTop[i] + c.spanBottom[i]) * 0.5f
+            val glow = style.glowPalette?.shadowFor(liftedGlow[k])
+
+            val spanW = (c.spanRight[i] - c.spanLeft[i]).coerceAtLeast(0f)
+            val halfFeather =
+                if (progress > 0f && progress < 1f && style.featherWidthPx > 0f) {
+                    minOf(style.featherWidthPx * 0.5f, spanW * 0.35f)
+                } else {
+                    0f
+                }
+            val bandStart = (frontier - halfFeather).coerceAtLeast(c.spanLeft[i])
+            val bandEnd = (frontier + halfFeather).coerceAtMost(c.spanRight[i])
+
+            canvas.save()
+            canvas.translate(0f, liftedDy[k])
+            canvas.translate(cx, cy)
+            canvas.scale(liftedScale[k], liftedScale[k])
+            canvas.translate(-cx, -cy)
+
+            if (progress < 1f) {
+                val unsungLeft = if (isRtl) c.spanLeft[i] else bandStart
+                val unsungRight = if (isRtl) bandEnd else c.spanRight[i]
+                if (unsungRight > unsungLeft) {
+                    canvas.save()
+                    canvas.clipRect(unsungLeft, c.spanTop[i], unsungRight, c.spanBottom[i])
+                    paintParagraph(canvas, c.layoutResult, style.unsungColor, null)
+                    canvas.restore()
+                }
+            }
+
+            if (progress > 0f) {
+                val sungLeft = if (isRtl) bandEnd else c.spanLeft[i]
+                val sungRight = if (isRtl) c.spanRight[i] else bandStart
+                if (sungRight > sungLeft) {
+                    canvas.save()
+                    canvas.clipRect(sungLeft, c.spanTop[i], sungRight, c.spanBottom[i])
+                    paintParagraph(canvas, c.layoutResult, style.sungColor, glow)
+                    canvas.restore()
+                }
+                if (bandEnd > bandStart + 0.5f) {
+                    drawFeatherBand(canvas, c.layoutResult, bandStart, bandEnd, c.spanTop[i], c.spanBottom[i], isRtl)
+                }
+            }
+            canvas.restore()
+        }
+    }
+
+    private fun drawFeatherBand(
+        canvas: Canvas,
+        layoutResult: TextLayoutResult,
+        bandStart: Float,
+        bandEnd: Float,
+        top: Float,
+        bottom: Float,
+        isRtl: Boolean,
+    ) {
+        val stepW = (bandEnd - bandStart) / FEATHER_STEPS
+        for (s in 0 until FEATHER_STEPS) {
+            val x0 = bandStart + s * stepW
+            val x1 = x0 + stepW
+            val colorIdx = if (isRtl) (FEATHER_STEPS - 1 - s) else s
+            canvas.save()
+            canvas.clipRect(x0, top, x1, bottom)
+            paintParagraph(canvas, layoutResult, featherSungColors[colorIdx], null)
+            canvas.restore()
+        }
+    }
+
+    private fun paintParagraph(
+        canvas: androidx.compose.ui.graphics.Canvas,
+        layoutResult: TextLayoutResult,
+        color: androidx.compose.ui.graphics.Color,
+        shadow: androidx.compose.ui.graphics.Shadow?,
+    ) {
+        if (shadow != null) {
+            layoutResult.multiParagraph.paint(canvas, color, shadow, null, null)
+        } else {
+            layoutResult.multiParagraph.paint(canvas, color, null, null, null)
+        }
+    }
+
+    internal fun lineSweptLeftForTest(line: Int): Float = lineSweptLeft[line]
+    internal fun lineSweptRightForTest(line: Int): Float = lineSweptRight[line]
+    internal fun lineHasSweepForTest(line: Int): Boolean = lineHasSweep[line]
+
+    private companion object {
+        const val MAX_LIFTED_SPANS = 16
+        const val RESTING_GLOW_INTENSITY = 0.35f
+        const val FEATHER_STEPS = 5
     }
 }
