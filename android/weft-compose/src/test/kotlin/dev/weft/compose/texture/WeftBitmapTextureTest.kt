@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -23,6 +24,7 @@ import java.nio.IntBuffer
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33, 35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WeftBitmapTextureTest {
 
     private class FakeSlotReader : WeftSlotReader {

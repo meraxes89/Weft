@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -25,9 +26,13 @@ import java.nio.IntBuffer
  * with ZERO `NoClassDefFoundError` / `VerifyError`. Any of the assertions below would
  * throw on class linkage if a node, scope, or element signature leaked
  * `android.graphics.RuntimeShader` (API 33) or `android.graphics.RenderEffect` (API 31).
+ *
+ * NATIVE graphics mode routes the API 31+ assertions through the REAL Skia-backed
+ * `RenderEffect`/`RuntimeShader` implementations.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 30, 31, 32, 33, 35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WeftShaderApiIsolationTest {
 
     private class FakeSlotReader : WeftSlotReader {
