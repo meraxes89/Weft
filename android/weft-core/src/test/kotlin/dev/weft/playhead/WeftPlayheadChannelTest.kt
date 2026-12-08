@@ -1,5 +1,6 @@
 package dev.weft.playhead
 
+import dev.weft.WeftSlotReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
