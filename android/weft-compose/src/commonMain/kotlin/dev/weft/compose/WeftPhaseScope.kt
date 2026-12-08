@@ -38,7 +38,7 @@ public object WeftSnapshotGuard {
     public var strictDebugChecks: Boolean = true
 
     public inline fun assertNotInComposition() {
-        if (strictDebugChecks && Snapshot.current.readObserver != null) {
+        if (strictDebugChecks && Snapshot.current.readOnly) {
             error(
                 "Weft invariant violation: 120 Hz Weft values cannot be read in Composition. " +
                     "Move read into Modifier.weftPhaseCanvas, Modifier.weftPhaseLayer, " +
