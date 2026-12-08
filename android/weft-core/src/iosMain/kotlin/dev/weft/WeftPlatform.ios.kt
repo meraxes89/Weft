@@ -1,9 +1,11 @@
 package dev.weft
 
 import kotlin.concurrent.AtomicInt
-import kotlin.system.getTimeNanos
+import kotlin.time.TimeSource
 
-public actual fun weftNanoTime(): Long = getTimeNanos()
+private val weftMonotonicEpoch = TimeSource.Monotonic.markNow()
+
+public actual fun weftNanoTime(): Long = weftMonotonicEpoch.elapsedNow().inWholeNanoseconds
 
 internal actual fun weftDefaultMainPoster(): (WeftWakeCallback) -> Unit = { cb -> cb.onWake() }
 
