@@ -44,6 +44,7 @@ internal class FakeWeftSlotSource : WeftSlotSource {
     override fun slotProdTimestampNs(slot: Int): Long = (slot + 1) * 1000L
     override fun floatView(slot: Int): FloatBuffer = fBuf
     override fun intView(slot: Int): IntBuffer = iBuf
+    override fun byteView(slot: Int): ByteBuffer = buf
 }
 
 /** Records post/remove calls so tests can assert registration state. */

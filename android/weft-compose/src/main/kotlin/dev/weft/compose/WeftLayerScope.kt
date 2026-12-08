@@ -36,6 +36,13 @@ internal interface WeftSlotSource {
     fun intView(slot: Int): IntBuffer
 
     /**
+     * Pre-mapped native-order byte view of the slot's payload (Workstream 4:
+     * `WeftPlayheadLayout`'s 32-byte binary struct is read from this view with
+     * absolute indexed gets — no position/limit mutation, 0 B/frame).
+     */
+    fun byteView(slot: Int): ByteBuffer
+
+    /**
      * Debug-only single-consumer exclusivity guard for standalone
      * `Modifier.weftLayer(reader)`. Attaching a raw [WeftSlotReader] to two
      * standalone nodes pins/unpins the same hazard slot from two drivers and
@@ -55,6 +62,7 @@ internal class WeftSlotReaderSource(
     override fun slotProdTimestampNs(slot: Int): Long = reader.slotProdTimestampNs(slot)
     override fun floatView(slot: Int): FloatBuffer = reader.floatView(slot)
     override fun intView(slot: Int): IntBuffer = reader.intView(slot)
+    override fun byteView(slot: Int): ByteBuffer = reader.byteView(slot)
 
     /**
      * `claimNext` on [WeftSlotReader] does not itself detect re-entrant
@@ -149,6 +157,12 @@ internal class WeftHeddleSlotSource(
     override fun intView(slot: Int): IntBuffer {
         val buf = heddle.weft.rLiveBuf()
         return buf.asIntBuffer()
+    }
+
+    override fun byteView(slot: Int): ByteBuffer {
+        // Triad exposes a single reader-held live buffer; the playhead layout's
+        // 32-byte struct reads it with absolute indexed gets.
+        return heddle.weft.rLiveBuf()
     }
 }
 

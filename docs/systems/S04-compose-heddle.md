@@ -6,7 +6,10 @@ Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/de
 ## Sources
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftHeddle.kt`
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftModifiers.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftCanvasNode.kt`
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftCanvasNode.kt` (refactored onto `BaseWeftDrawNode` in Workstream 4)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/BaseWeftDrawNode.kt` (shared Choreographer / hazard-pin / `WeftIdlePolicy` / AutoPark lifecycle, Workstream 4)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftCanvasScopeModifier.kt` (`Modifier.weftCanvasScope` + unboxed `WeftCanvasScopeDrawer` SAM)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftPlayheadCanvasModifier.kt` (`Modifier.weftPlayheadCanvas` / `weftPlayheadCanvasExact` + unboxed `WeftPlayheadDrawer` / `WeftPlayheadExactDrawer` SAMs)
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftLayerScope.kt`
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftLayerModifier.kt`
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftFrameHub.kt`
@@ -36,12 +39,16 @@ Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/de
 - `android/sample-app/src/androidTest/kotlin/dev/weft/sample/LmkReattachTest.kt`
 - `android/weft-compose/src/test/kotlin/dev/weft/compose/WeftLayerNodeTest.kt`
 - `android/weft-compose/src/test/kotlin/dev/weft/compose/WeftFrameHubTest.kt`
+- `android/weft-compose/src/test/kotlin/dev/weft/compose/WeftCanvasScopeNodeTest.kt` (Workstream 4: static slot gating, 120 Hz playhead redraw vs paused quiescence, AutoPark park/wake)
 
 ## Boundary Rules
-- `claim()` runs inside the draw phase / `Choreographer.FrameCallback` only (`weftDraw`, `weftDrawWords`, `weftCanvas`, `weftLayer`, `weftFrameHub`), never during composition or layout.
-- `WeftCanvasNode` uses `DrawModifierNode` + `invalidateDraw()` (only when `claimNext()` returns a new slot `>= 0`) with zero Compose Snapshot state reads or writes, consuming pre-mapped `FloatBuffer` views from `WeftSlotReader` and recording `FreshnessRing` timestamps.
-- No per-frame object allocations inside draw modifiers, `WeftLayerNode.doFrame()`, `WeftFrameHub.doFrame()`, `WeftLayerScope` property setters, `WeftBlurCache.getOrNull()` (identity-guarded steady state), `WeftShaderDrawNode`, `WeftShaderEffectNode` (steady state), `WeftBitmapTexture`, or `WeftClaimGate`.
+- `claim()` runs inside the draw phase / `Choreographer.FrameCallback` only (`weftDraw`, `weftDrawWords`, `weftCanvas`, `weftCanvasScope`, `weftPlayheadCanvas`, `weftLayer`, `weftFrameHub`), never during composition or layout.
+- `WeftCanvasNode` uses `DrawModifierNode` + `invalidateDraw()` (only when `claimNext()` returns a new slot `>= 0`) with zero Compose Snapshot state reads or writes, consuming pre-mapped `FloatBuffer` views from `WeftSlotReader` and recording `FreshnessRing` timestamps. Since Workstream 4 the shared slot-claiming, Choreographer, `FreshnessRing`, `releaseSlot`, reader-swap, `WeftIdlePolicy`, and `WeftClaimSource` lifecycle lives in **`BaseWeftDrawNode`** — `WeftCanvasNode`, `WeftCanvasScopeNode`, and `WeftPlayheadCanvasNode` are thin draw specializations (one place for slot-safety, zero divergence).
+- `BaseWeftDrawNode` obeys the strict three-branch VSYNC rule when `claimNext()` returns `-1`: (1) `onIntermediateFrame() == true` (playhead extrapolating while playing) → `invalidateDraw()` + re-post; (2) truly idle under `WeftIdlePolicy.Continuous` → NO draw, re-post (~30 ns `claimNext` poll); (3) idle under `WeftIdlePolicy.AutoPark(idleFrames, wakeChannel)` → after `idleFrames` consecutive idle VSYNCs, release the hazard slot, arm the pre-allocated wake `Runnable`, and STOP posting (`0` VSYNC wakeups/sec while paused; `WeftPlayheadChannel.publish()`/`publishSeek()` re-post it within ≤ 1 VSYNC via the Dekker-safe arm-then-re-check closure). `SLOT_CLOSED` stops polling cleanly without touching the freed arena.
+- Unboxed SAM drawer discipline (Workstream 4, AOSP Catch #2): `WeftCanvasScopeDrawer` compiles to `(DrawScope, FloatBuffer, IntBuffer, long) -> void` and `WeftPlayheadDrawer` to `(DrawScope, long, long, boolean) -> void` — ZERO `Long`/`Boolean` autoboxing at 120 Hz. Call-site allocation guidance: pre-allocate `Path()`/`Paint()`/`Stroke()` via `remember { ... }` and call `path.rewind()` inside the drawer (never `Path()` in a draw).
+- No per-frame object allocations inside draw modifiers, `WeftLayerNode.doFrame()`, `WeftFrameHub.doFrame()`, `WeftLayerScope` property setters, `WeftBlurCache.getOrNull()` (identity-guarded steady state), `WeftShaderDrawNode`, `WeftShaderEffectNode` (steady state), `WeftBitmapTexture`, `WeftClaimGate`, or `BaseWeftDrawNode.doFrame()`.
 - Slot safety: every `claimNext()` is paired with `releaseSlot()` on detach, reader swap, or `enabled = false`; slot views are never retained across `releaseSlot`.
+- KMP-readiness: `Modifier.weftCanvasScope` / `Modifier.weftPlayheadCanvas` public signatures carry zero `android.*` framework types (Compose `DrawScope`/`Modifier` + `WeftSlotReader`/`WeftPlayheadChannel` only).
 
 ## `Modifier.weftLayer` — Choreographer-driven explicit `GraphicsLayer` pipeline
 
