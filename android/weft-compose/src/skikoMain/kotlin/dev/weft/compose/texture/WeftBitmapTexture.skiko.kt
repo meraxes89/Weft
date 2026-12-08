@@ -9,6 +9,7 @@ import org.jetbrains.skia.ColorSpace
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Shader
 
 public actual class WeftBitmapTexture actual constructor(
@@ -48,11 +49,12 @@ public actual class WeftBitmapTexture actual constructor(
         ColorSpace.sRGB
     }
     private val colorInfo = ColorInfo(colorType, alphaType, skiaColorSpace)
+    private val imageInfo = ImageInfo(colorInfo, width, height)
     private val skiaTileX = toSkiaTileMode(tileX)
     private val skiaTileY = toSkiaTileMode(tileY)
 
     private val stagingBytes = ByteArray(expectedByteCount)
-    private val bitmaps = Array(2) { Bitmap().apply { allocPixels(colorInfo, width, height) } }
+    private val bitmaps = Array(2) { Bitmap().apply { allocPixels(imageInfo) } }
     private val shaders = arrayOfNulls<Shader>(2)
 
     private var frontIndex: Int = 0
@@ -102,7 +104,7 @@ public actual class WeftBitmapTexture actual constructor(
             stagingBytes[i] = buf.get(byteOffset + i)
         }
         val backIndex = frontIndex xor 1
-        bitmaps[backIndex].installPixels(colorInfo, stagingBytes, width * bytesPerPixel)
+        bitmaps[backIndex].installPixels(imageInfo, stagingBytes, width * bytesPerPixel)
         val img = Image.makeFromBitmap(bitmaps[backIndex])
         shaders[backIndex] = img.makeShader(skiaTileX, skiaTileY)
         frontIndex = backIndex
