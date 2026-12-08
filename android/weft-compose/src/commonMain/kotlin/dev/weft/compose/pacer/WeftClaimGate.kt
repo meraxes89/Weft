@@ -9,6 +9,7 @@
 package dev.weft.compose.pacer
 
 import androidx.compose.runtime.Stable
+import dev.weft.telemetry.WeftTelemetry
 
 /**
  * Monotonic claim epoch counter — the "frame currency" of Weft capture coordination.
@@ -84,16 +85,25 @@ public class WeftClaimGate(
      */
     public fun shouldRecord(currentEpoch: WeftClaimEpoch, frameTimeNanos: Long): Boolean {
         if (forceNext) return true
-        if (currentEpoch <= lastRecordedEpoch) return false
+        if (currentEpoch <= lastRecordedEpoch) {
+            WeftTelemetry.recordBackdropSkipped()
+            return false
+        }
 
         val epochDelta = currentEpoch - lastRecordedEpoch
-        if (epochDelta < adaptiveDivisor) return false
+        if (epochDelta < adaptiveDivisor) {
+            WeftTelemetry.recordBackdropSkipped()
+            return false
+        }
 
         if (minIntervalNanos > 0L && lastRecordedFrameNanos != Long.MIN_VALUE) {
             val elapsed = frameTimeNanos - lastRecordedFrameNanos
             // Apply 0.5 ms jitter slack so 60 Hz pacing doesn't alias into 40 Hz at 120 Hz VSYNC.
             val effectiveInterval = (minIntervalNanos - JITTER_SLACK_NS).coerceAtLeast(0L)
-            if (elapsed < effectiveInterval) return false
+            if (elapsed < effectiveInterval) {
+                WeftTelemetry.recordBackdropSkipped()
+                return false
+            }
         }
         return true
     }
@@ -111,6 +121,7 @@ public class WeftClaimGate(
         lastRecordedEpoch = currentEpoch
         lastRecordedFrameNanos = frameTimeNanos
         forceNext = false
+        WeftTelemetry.recordBackdropRecorded()
     }
 
     /** Forces the next [shouldRecord] to return `true` (e.g., on theme, artwork, or bounds change). */

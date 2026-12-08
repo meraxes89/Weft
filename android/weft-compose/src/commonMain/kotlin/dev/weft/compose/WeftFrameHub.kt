@@ -8,6 +8,7 @@ import dev.weft.WeftIntView
 import dev.weft.WeftSlotReader
 import dev.weft.WeftWakeCallback
 import dev.weft.WeftWakeable
+import dev.weft.telemetry.WeftTelemetry
 import dev.weft.weftNanoTime
 
 /**
@@ -160,6 +161,7 @@ public class WeftFrameHub internal constructor(
             if (++consecutiveIdleFrames >= policy.idleFrames) {
                 releaseActiveSlot()
                 parked = true
+                WeftTelemetry.recordIdlePark()
                 policy.wakeChannel.armWakeCallback(wakeRunnable)
                 // Dekker re-check closes the publish-vs-park race window
                 val lateSlot = source.claimNext(SLOT_NONE)
@@ -203,6 +205,7 @@ public class WeftFrameHub internal constructor(
     }
 
     private fun dispatchAll(slot: Int, frameNanos: Long, prodTsNs: Long) {
+        WeftTelemetry.recordFrameDrawn()
         val floats = source.floatView(slot)
         val ints = source.intView(slot)
         var cur = head

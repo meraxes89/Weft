@@ -1,6 +1,7 @@
 package dev.weft
 
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 public actual typealias WeftFloatView = java.nio.FloatBuffer
 public actual typealias WeftIntView = java.nio.IntBuffer
@@ -16,6 +17,17 @@ internal actual class WeftAtomicInt actual constructor(initialValue: Int) {
     }
     actual fun compareAndSet(expect: Int, update: Int): Boolean = ref.compareAndSet(expect, update)
     actual fun incrementAndGet(): Int = ref.incrementAndGet()
+    actual fun addAndGet(delta: Int): Int = ref.addAndGet(delta)
+}
+
+internal actual class WeftAtomicLong actual constructor(initialValue: Long) {
+    private val ref = AtomicLong(initialValue)
+    actual fun get(): Long = ref.get()
+    actual fun set(newValue: Long) {
+        ref.set(newValue)
+    }
+    actual fun incrementAndGet(): Long = ref.incrementAndGet()
+    actual fun addAndGet(delta: Long): Long = ref.addAndGet(delta)
 }
 
 private val EMPTY_BYTE_BUF: java.nio.ByteBuffer =

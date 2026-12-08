@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-08
+
+### Added
+- **Global KMP Idle-Park Authority (`weft-compose`, `WeftWakeAuthority.kt`):** Added `WeftWakeAuthority`, `WeftWakeLease`, `rememberWeftWakeLease`, and zero-recomposition `rememberWeftAnimatedPhase` backed by `WeftFrameScheduler` (`Choreographer` on Android, `SkikoFrameScheduler` on iOS/Desktop/WASM) so paused/idle animations drop to 0 VSYNC callbacks. Backed by `WeftWakeAuthorityTest`.
+- **Idempotent Shader Pre-Warm (`weft-compose`, `WeftShaderWarmup.kt`):** Added `WeftShaderWarmup` and `WeftShaderWarmupEffect` to pre-compile AGSL/SkSL specs post-first-frame before user scroll.
+- **Process-Wide KMP Telemetry (`weft-core`, `WeftTelemetry.kt`):** Added `WeftTelemetry` / `WeftTelemetrySnapshot` with cross-platform `WeftAtomicLong` / `WeftAtomicInt` counters (`activeWakeLeases`, `totalFramesDrawn`, `idleParkedWindows`, `backdropReRecords`, `backdropSkippedByGate`, `shaderWarmupsCompleted`), wired into `WeftWakeAuthority`, `WeftFrameHub`, and `WeftClaimGate`.
+
+### Changed
+- **Faster Release Pipeline (`.github/workflows/release.yml`):** Added NDK/CMake/`~/.konan` caching (`actions/cache@v4`), removed redundant `needs: [android]` serialization on `publish-release`, enabled `--parallel --build-cache`, and scoped release AAR builds to `:weft-core` and `:weft-compose`.
+
 ## [0.3.1] - 2026-12-08
 
 ### Fixed

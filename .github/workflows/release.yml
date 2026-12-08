@@ -24,9 +24,9 @@ jobs:
 
   publish-release:
     name: "Publish GitHub Release & Atomic 5-Target KMP Maven"
-    needs: [c-kernel, android]
+    needs: [c-kernel]
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -36,10 +36,23 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Cache Android NDK, CMake & Kotlin/Native konan
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.konan
+            ~/Library/Android/sdk/ndk/27.0.12077973
+            ~/Library/Android/sdk/cmake/3.22.1
+          key: weft-release-sdk-macos15-ndk27.0.12077973-cmake3.22.1-v1
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Install Android NDK & CMake
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install \
@@ -53,8 +66,9 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :weft-core:jvmTest :weft-core:iosSimulatorArm64Test \
-                    :weft-compose:jvmTest \
-                    :weft-bom:publishToMavenLocal :weft-core:publishToMavenLocal :weft-compose:publishToMavenLocal --stacktrace
+                    :weft-compose:jvmTest :weft-compose:testDebugUnitTest \
+                    :weft-bom:publishToMavenLocal :weft-core:publishToMavenLocal :weft-compose:publishToMavenLocal \
+                    --parallel --build-cache --stacktrace
           VERSION=$(./gradlew -q printVersion)
           python3 ../scripts/verify_maven_metadata.py \
             --version "$VERSION" \
@@ -69,12 +83,11 @@ jobs:
             LICENSE README.md
 
           cd android
-          ./gradlew assembleRelease --stacktrace
+          ./gradlew :weft-core:assembleRelease :weft-compose:assembleRelease --parallel --build-cache --stacktrace
           cd ..
 
           find android/weft-core/build/outputs/aar -name '*-release.aar' -exec cp {} dist/weft-core-release.aar \;
           find android/weft-compose/build/outputs/aar -name '*-release.aar' -exec cp {} dist/weft-compose-release.aar \;
-          find android/sample-app/build/outputs/apk/release -name '*.apk' -exec cp {} dist/ \;
 
           (cd dist && shasum -a 256 * > SHA256SUMS.txt)
           ls -lh dist/
@@ -88,7 +101,7 @@ jobs:
           ./gradlew :weft-bom:publishAllPublicationsToGitHubPackagesRepository \
                     :weft-core:publishAllPublicationsToGitHubPackagesRepository \
                     :weft-compose:publishAllPublicationsToGitHubPackagesRepository \
-                    --stacktrace
+                    --parallel --build-cache --stacktrace
 
       - name: Create GitHub Release
         env:
