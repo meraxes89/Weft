@@ -1,6 +1,9 @@
 package dev.weft.compose.morph
 
-import dev.weft.WeftSlotChannel
+import dev.weft.WeftByteView
+import dev.weft.WeftFloatView
+import dev.weft.WeftIntView
+import dev.weft.WeftSlotReader
 import dev.weft.compose.WeftFrameCallback
 import dev.weft.compose.WeftFrameScheduler
 import dev.weft.compose.WeftWakeAuthority
@@ -36,30 +39,33 @@ class WeftMorphAnchorsTest {
             override fun postFrameCallback(callback: WeftFrameCallback) {}
             override fun removeFrameCallback(callback: WeftFrameCallback) {}
         }
-        val channel = WeftSlotChannel(slotBytes = 16, maxReaders = 2)
-        try {
-            val controller = WeftSheetMorphController(
-                channel,
-                wakeAuthority = WeftWakeAuthority(noOpScheduler),
-            )
-            assertEquals(WeftMorphState.Collapsed, controller.morphState)
-
-            controller.beginExpand(miniPlayerLayer = null)
-            assertEquals(WeftMorphState.Expanding, controller.morphState)
-
-            controller.onSpringSettled(expanded = true)
-            assertEquals(WeftMorphState.ExpandedShell, controller.morphState)
-
-            controller.onHydrated()
-            assertEquals(WeftMorphState.Hydrated, controller.morphState)
-
-            controller.beginCollapse { null }
-            assertEquals(WeftMorphState.Collapsing, controller.morphState)
-
-            controller.onSpringSettled(expanded = false)
-            assertEquals(WeftMorphState.Collapsed, controller.morphState)
-        } finally {
-            channel.close()
+        val fakeReader = object : WeftSlotReader {
+            override fun claimNext(prevSlot: Int): Int = -1
+            override fun releaseSlot(slot: Int) {}
+            override fun slotProdTimestampNs(slot: Int): Long = 0L
+            override fun floatView(slot: Int): WeftFloatView = error("unused")
+            override fun intView(slot: Int): WeftIntView = error("unused")
+            override fun byteView(slot: Int): WeftByteView = error("unused")
         }
+        val controller = WeftSheetMorphController(
+            slotReader = fakeReader,
+            wakeAuthority = WeftWakeAuthority(noOpScheduler),
+        )
+        assertEquals(WeftMorphState.Collapsed, controller.morphState)
+
+        controller.beginExpand(miniPlayerLayer = null)
+        assertEquals(WeftMorphState.Expanding, controller.morphState)
+
+        controller.onSpringSettled(expanded = true)
+        assertEquals(WeftMorphState.ExpandedShell, controller.morphState)
+
+        controller.onHydrated()
+        assertEquals(WeftMorphState.Hydrated, controller.morphState)
+
+        controller.beginCollapse { null }
+        assertEquals(WeftMorphState.Collapsing, controller.morphState)
+
+        controller.onSpringSettled(expanded = false)
+        assertEquals(WeftMorphState.Collapsed, controller.morphState)
     }
 }
