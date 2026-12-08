@@ -8,7 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Wait-free Hazard-Pin Fanout (`core/c/fanout_hp.{h,c}`):** 8 pre-faulted `mmap` slots for up to 6 zero-copy readers with `alignas(128)` per-reader hazard pins, Dekker `seq_cst` fencing, and `__builtin_ctz` (`RBIT/CLZ`) slot selection (`ADR-0002`).
+- **Choreographer-driven `GraphicsLayer` / `RenderNode` pipeline (`Modifier.weftLayer`, Issue #76 Workstream 1):** `WeftLayerScope` zero-boxing receiver (unboxed `frameTimeNanos`/`prodTimestampNs`/`ageNanos`/`ageSeconds`/`widthPx`/`heightPx`/`density`, pre-mapped `floats`/`ints` direct-buffer indexed views, direct `GraphicsLayer` setters), `WeftLayerNode` on the Compose 1.7+ explicit `requireGraphicsContext().createGraphicsLayer()` + `placeWithLayer(0, 0, layer)` architecture (never the lambda overload) with `shouldAutoInvalidate = false`, `WeftFrameHub` + `rememberWeftFrameHub` multiplexing 1 `WeftSlotReader` + 1 `Choreographer.FrameCallback` to unlimited siblings via an intrusive list, `WeftIdlePolicy.Continuous`/`AutoPark` idle power management, and the quantized `WeftBlurCache` — 0 recompositions, 0 re-measures, 0 re-layouts, 0 B/frame hot-path allocation.
+- **`WeftWakeable` producer wake hook (`weft-core`):** `WeftAtomicWakeChannel` over a single 4-byte `AtomicInteger` with a pre-allocated `Runnable` posted to the UI looper, closing the AutoPark lost-wakeup race with a Dekker re-check; wake fast path is one relaxed atomic load.
+- **`WeftLayerNodeTest` / `WeftFrameHubTest`:** plain-JUnit falsifiable checks per spec §10.1 (invalidate-on-new-slot-only, slot release on detach/reader-swap/disable, channel-closed teardown, single-claim fan-out to 15 siblings, exclusive-consumer guard, AutoPark park + producer wake, blur-cache threshold/bucket identity).
+
+### Changed
+- **Deprecated `Modifier.weftGraphicsLayer` (`WARNING`, removal in `2.0.0`):** the static `Modifier.graphicsLayer` wrapper froze at frame 0; its backing driver is now a Choreographer-driven `DrawModifierNode` shim that re-runs the block on Triad sequence changes, and new code is directed to `Modifier.weftLayer` via `ReplaceWith`.
+
+### Fixed
 - **Fixed 8 KB C11 Histogram & Monotonic Timer (`core/c/weft_hist.h`):** Zero-alloc log-linear histogram with ARM64 `cntvct_el0` reading and `p50`/`p99`/`p99.9` extraction.
 - **Pre-mapped Slot Channels & `@CriticalNative` Bridge (`WeftSlotChannel.kt`, `CriticalNativeBridge.kt`, `weft_jni.c`):** Zero-copy `DirectByteBuffer` views cached at init, API 34+ `@CriticalNative` transitions (with API 24–33 fallback), `-moutline-atomics` on `arm64-v8a`, native `clock_nanosleep` pacing, and optional JVMTI `libweft_alloc_audit.so`.
 - **Zero-Snapshot `WeftCanvasNode` (`weft-compose`):** `Modifier.weftCanvas` driven by `Choreographer.FrameCallback` + `DrawModifierNode.invalidateDraw()`, paired with batched `drawVertices` + `drawAtlas` rendering, `FrameMetrics` freshness tracking, ADPF hint sessions, and multi-run/stress/soak support in `WeftBenchApp` + `profile_adb.sh`.
