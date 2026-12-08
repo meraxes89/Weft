@@ -164,10 +164,12 @@ class WeftShaderApiIsolationTest {
         // --- 3) Node construction must not link RuntimeShader/RenderEffect on ANY SDK ---
         val effectNode = WeftShaderEffectNode(
             reader, agslSource, "content", true, 1e-4f, null, null,
-        ) { setFloat("uSize", widthPx, heightPx) }
-        val drawNode = WeftShaderDrawNode(reader, agslSource, true, null, null) {
-            setFloat("uSize", widthPx, heightPx)
-        }
+            onUniforms = { setFloat("uSize", widthPx, heightPx) },
+        )
+        val drawNode = WeftShaderDrawNode(
+            reader, agslSource, true, null, null,
+            onUniforms = { setFloat("uSize", widthPx, heightPx) },
+        )
         assertEquals("fresh node claims nothing", 0L, effectNode.claimEpoch)
         assertEquals("fresh node claims nothing", 0L, drawNode.claimEpoch)
         assertEquals(0L, effectNode.lastClaimFrameNanos)
