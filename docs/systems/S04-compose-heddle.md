@@ -13,6 +13,13 @@ Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/de
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftHubLayerNode.kt`
 - `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftBlurCache.kt`
 - `android/weft-core/src/main/kotlin/dev/weft/WeftWakeable.kt`
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftUniformScope.kt` (public AGSL uniform receivers — zero API 31/33 framework types)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftShaderBackend.kt` (`Agsl33Backend` / `Blur31Backend` / `NoOpCompatBackend` SDK dispatch)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftUniformScopeImpl.kt` (cursor-indexed `UniformDirtyTracker`)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftShaderNodes.kt` (`WeftShaderEffectNode`, `WeftShaderDrawNode`)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftShaderModifiers.kt` (`Modifier.weftShaderEffect`, `Modifier.weftShaderDraw`)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/texture/WeftBitmapTexture.kt` (ping-pong zero-copy GPU texture bridge)
+- `android/weft-compose/src/main/kotlin/dev/weft/compose/pacer/WeftClaimGate.kt` (`WeftClaimSource` / `WeftClaimEpoch` / `WeftClaimGate`)
 - `android/sample-app/src/main/kotlin/dev/weft/sample/MainActivity.kt`
 - `android/sample-app/src/test/kotlin/dev/weft/sample/SampleFrameAllocTest.kt`
 - `android/sample-app/src/androidTest/kotlin/dev/weft/sample/SampleAppEndToEndTest.kt`
@@ -23,7 +30,8 @@ Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/de
 ## Boundary Rules
 - `claim()` runs inside the draw phase / `Choreographer.FrameCallback` only (`weftDraw`, `weftDrawWords`, `weftCanvas`, `weftLayer`, `weftFrameHub`), never during composition or layout.
 - `WeftCanvasNode` uses `DrawModifierNode` + `invalidateDraw()` (only when `claimNext()` returns a new slot `>= 0`) with zero Compose Snapshot state reads or writes, consuming pre-mapped `FloatBuffer` views from `WeftSlotReader` and recording `FreshnessRing` timestamps.
-- No per-frame object allocations inside draw modifiers, `WeftLayerNode.doFrame()`, `WeftFrameHub.doFrame()`, `WeftLayerScope` property setters, or `WeftBlurCache.getOrNull()` (identity-guarded steady state).
+- No per-frame object allocations inside draw modifiers, `WeftLayerNode.doFrame()`, `WeftFrameHub.doFrame()`, `WeftLayerScope` property setters, `WeftBlurCache.getOrNull()` (identity-guarded steady state), `WeftShaderDrawNode`, `WeftShaderEffectNode` (steady state), `WeftBitmapTexture`, or `WeftClaimGate`.
+- Slot safety: every `claimNext()` is paired with `releaseSlot()` on detach, reader swap, or `enabled = false`; slot views are never retained across `releaseSlot`.
 
 ## `Modifier.weftLayer` — Choreographer-driven explicit `GraphicsLayer` pipeline
 
@@ -57,5 +65,13 @@ One screen-scoped quantized `RenderEffect` pool shared across a `LazyColumn`: ra
 ## `Modifier.weftGraphicsLayer` deprecation
 `weftGraphicsLayer` (the static `Modifier.graphicsLayer` wrapper) is **deprecated at `WARNING`** with `ReplaceWith("weftLayer(heddle) { ... }")` and removal scheduled for `2.0.0`: its `GraphicsLayerScope.(Weft)` block froze at frame 0 because nothing re-executed it on channel updates. Its backing driver is now a Choreographer-driven shim (`WeftGraphicsLayerNode`, a `DrawModifierNode` that claims on VSYNC and calls `invalidateDraw()` when the Triad sequence advances), so existing callers see live updates; the block runs against a no-op `GraphicsLayerScope` adapter, so migrating to `Modifier.weftLayer` is required for actual layer-property animation.
 
-## Testing
-`WeftLayerNodeTest` / `WeftFrameHubTest` (plain JUnit, deterministic `FakeWeftSlotSource` + `FakeWeftFrameScheduler`) cover the falsifiable checks from the `Modifier.weftLayer` spec §10.1: invalidate-on-new-slot-only, slot release on detach / reader swap / disable, zero Choreographer work while idle, single-claim fan-out to 15 siblings, the exclusive-consumer guard, AutoPark park + producer wake, channel-closed teardown, and `WeftBlurCache` threshold null + bucket identity.
+## AGSL Shader Dual-Mode (`Modifier.weftShaderEffect` / `Modifier.weftShaderDraw`)
+- **AOSP `RenderEffect.createRuntimeShaderEffect` snapshots uniforms immutably** (Workstream 2, spec §1 Catch #1): `WeftShaderEffectNode` is a `LayoutModifierNode` owning an explicit `GraphicsLayer` (`requireGraphicsContext().createGraphicsLayer()` + `placeable.placeWithLayer(0, 0, layer)`) and only rebuilds the wrapper when the `UniformDirtyTracker` reports a delta beyond epsilon (or a bound texture `frameStamp` advanced) — steady-state frames emit 0 `createRuntimeShaderEffect` calls and 0 `invalidateLayer()` calls. `WeftShaderDrawNode` is a `DrawModifierNode` holding one pre-allocated `Paint` and mutates its `RuntimeShader` in place (`invalidateDraw()` only on a newly claimed slot) — strictly 0 B/frame at 120 Hz.
+- **Cursor-indexed `UniformDirtyTracker`** (`WeftUniformScopeImpl`): flat `FloatArray`/`IntArray`/`LongArray` caches compared by O(1) setter cursor with an epsilon threshold — no `HashMap<String, Float>`, no `vararg FloatArray` boxing, no Snapshot state reads/writes in `doFrame()`.
+- **API isolation (zero ART `VerifyError` on API 26-32):** `WeftUniformScope`, `WeftShaderEffectNode`, and `WeftShaderDrawNode` never mention `android.graphics.RuntimeShader` / `RenderEffect` in any field or signature. Dispatch happens in `WeftShaderBackendFactory` behind the internal `WeftShaderBackend` interface (`@RequiresApi(33)` `Agsl33Backend`, `@RequiresApi(31)` `Blur31Backend` with its self-contained 0.5 px quantized blur cache, `NoOpCompatBackend` for API 26-30).
+- **Ping-pong `WeftBitmapTexture`:** two pre-allocated `Bitmap` + `BitmapShader` pairs with `front = front xor 1` flipping eliminate UI-thread/RenderThread pixel races and stale `SkShader*` caching (identity `setLocalMatrix` refresh); `DATA_RAW` mode allocates LINEAR_SRGB bitmaps for `setInputBuffer` bindings that bypass sRGB gamma and premultiplication. `uploadIfNew(reader)` / epoch-deduplicated `uploadSlot(epoch, buf)` are 0 B/frame; `close()` releases the claimed slot.
+- **`WeftClaimGate` (backdrop FBO pacer):** gates `GraphicsLayer.record { ... }` against upstream claim epochs, a minimum wall-time interval, a claim cadence divisor, and adaptive frame-budget backoff (3 hot frames step the divisor 2 → 4; 30 cool frames recover) — 0 B on the pacing path.
+
+## Testing & Verification
+- `WeftLayerNodeTest` / `WeftFrameHubTest` (plain JUnit, deterministic `FakeWeftSlotSource` + `FakeWeftFrameScheduler`) cover the falsifiable checks from the `Modifier.weftLayer` spec §10.1: invalidate-on-new-slot-only, slot release on detach / reader swap / disable, zero Choreographer work while idle, single-claim fan-out to 15 siblings, the exclusive-consumer guard, AutoPark park + producer wake, channel-closed teardown, and `WeftBlurCache` threshold null + bucket identity.
+- `ComposeHeddleTest`, `WeftCanvasNodeTest` (node lifecycle), `WeftBitmapTextureTest` (Robolectric API 33/35: no-copy skip, ping-pong flip + slot release, epoch deduplication), `WeftShaderApiIsolationTest` (Robolectric `@Config(sdk = [26, 30, 31, 32, 33, 35])`: backend resolution with zero `VerifyError`), `UniformDirtyTrackerTest` (steady-state zero `RenderEffect` rebuilds), and `WeftClaimGateTest` (cadence + adaptive backoff) under `android/weft-compose/src/test/`.

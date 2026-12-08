@@ -17,6 +17,30 @@ interface WeftSlotReader {
     fun slotProdTimestampNs(slot: Int): Long
     fun floatView(slot: Int): FloatBuffer
     fun intView(slot: Int): IntBuffer
+
+    /**
+     * Returns a pre-mapped native-order direct [ByteBuffer] backed directly by slot
+     * [slot]'s native C11 memory arena (0 B/frame: views are duplicated once at reader
+     * construction and reused).
+     *
+     * Each [WeftSlotReader] owns independent duplicate view instances, so mutating
+     * `position`/`limit` (e.g. for `Bitmap.copyPixelsFromBuffer`) never races with other
+     * readers on the same channel. Do NOT retain references across [releaseSlot].
+     *
+     * Pixel layout contract (little-endian ARM64, `ARGB_8888`, 4 B/pixel):
+     *
+     * | Config | B/pixel | Byte order in this buffer | Packed Int (`intView`, LE) | Use |
+     * | :-- | :--: | :-- | :-- | :-- |
+     * | `ARGB_8888` | 4 | `[R, G, B, A]` | `(A shl 24) or (B shl 16) or (G shl 8) or R` (`0xAABBGGRR`) | 4-channel FFT / LUT rows |
+     * | `ALPHA_8` | 1 | `[A]` | 4 packed pixels per `Int` | single-channel spectrum / mask |
+     * | `RGB_565` | 2 | `[lo, hi]` (R5G6B5) | 2 pixels per `Int` | compact gradient LUT |
+     *
+     * **Producer warning:** Android `Bitmap.copyPixelsFromBuffer` for `ARGB_8888` expects
+     * **RGBA byte order (`0xAABBGGRR` on ARM64)**, NOT Android's `Color.argb`
+     * (`0xAARRGGBB`). Producers packing 4 metrics per bin into an `IntBuffer` MUST pack
+     * `R` in bits `0..7`, `G` in `8..15`, `B` in `16..23`, and `A` in `24..31`.
+     */
+    fun byteView(slot: Int): ByteBuffer
 }
 
 /**
@@ -78,6 +102,7 @@ class WeftTriadSlotChannel(private val weft: Weft) : WeftSlotReader {
     private val rawBufs: Array<ByteBuffer>
     private val intViews: Array<IntBuffer>
     private val floatViews: Array<FloatBuffer>
+    private val byteViews: Array<ByteBuffer>
 
     init {
         require(handle != 0L && TriadNative.isLoaded) {
@@ -90,6 +115,8 @@ class WeftTriadSlotChannel(private val weft: Weft) : WeftSlotReader {
         }
         intViews = Array(3) { slot -> rawBufs[slot].asIntBuffer() }
         floatViews = Array(3) { slot -> rawBufs[slot].asFloatBuffer() }
+        // Per-channel duplicate byte views (independent cursor state, 0 B/frame reads).
+        byteViews = Array(3) { slot -> rawBufs[slot].duplicate().order(ByteOrder.nativeOrder()) }
     }
 
     fun currentWriteSlot(): Int =
@@ -124,6 +151,7 @@ class WeftTriadSlotChannel(private val weft: Weft) : WeftSlotReader {
 
     override fun floatView(slot: Int): FloatBuffer = floatViews[slot]
     override fun intView(slot: Int): IntBuffer = intViews[slot]
+    override fun byteView(slot: Int): ByteBuffer = byteViews[slot]
 }
 
 /**
@@ -164,7 +192,7 @@ class WeftHazardFanout(val payloadBytes: Int) : AutoCloseable {
     fun attachReader(): WeftHazardReader {
         val id = TriadNative.hpFanoutReaderAttach(handle)
         require(id >= 0) { "Max 6 concurrent readers exceeded" }
-        return WeftHazardReader(handle, id, useCritical, intViews, floatViews)
+        return WeftHazardReader(handle, id, useCritical, rawBufs, intViews, floatViews)
     }
 
     override fun close() {
@@ -181,9 +209,21 @@ class WeftHazardReader internal constructor(
     private val handle: Long,
     val readerId: Int,
     private val useCritical: Boolean,
+    rawBufs: Array<ByteBuffer>,
     private val intViews: Array<IntBuffer>,
     private val floatViews: Array<FloatBuffer>
 ) : WeftSlotReader, AutoCloseable {
+
+    /**
+     * Per-reader duplicate direct byte views (pre-mapped once at reader construction).
+     *
+     * Unlike the shared [intViews]/[floatViews] arrays above, each reader owns independent
+     * `ByteBuffer` duplicates, so mutating `position`/`limit` (e.g. for
+     * `Bitmap.copyPixelsFromBuffer` or `WeftBitmapTexture`) never races with other readers
+     * attached to the same [WeftHazardFanout]. Returned by [byteView] with 0 B/frame.
+     */
+    private val byteViews: Array<ByteBuffer> =
+        Array(rawBufs.size) { slot -> rawBufs[slot].duplicate().order(ByteOrder.nativeOrder()) }
 
     override fun claimNext(prevSlot: Int): Int {
         val s = if (useCritical) CriticalNativeBridge.hpClaim(handle, readerId)
@@ -203,6 +243,7 @@ class WeftHazardReader internal constructor(
 
     override fun floatView(slot: Int): FloatBuffer = floatViews[slot]
     override fun intView(slot: Int): IntBuffer = intViews[slot]
+    override fun byteView(slot: Int): ByteBuffer = byteViews[slot]
 
     override fun close() {
         TriadNative.hpFanoutReaderDetach(handle, readerId)
