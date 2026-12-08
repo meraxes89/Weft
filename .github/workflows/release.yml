@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.0)'
+        description: 'Release tag (e.g. v0.3.0)'
         required: true
         type: string
 
@@ -23,10 +23,10 @@ jobs:
     uses: ./.github/workflows/_ci-android.yml
 
   publish-release:
-    name: "Publish GitHub Release"
+    name: "Publish GitHub Release & Atomic 5-Target KMP Maven"
     needs: [c-kernel, android]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: macos-14
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -39,17 +39,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Cache Android NDK & CMake
-        id: ndk-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-            ${{ env.ANDROID_HOME }}/cmake/3.22.1
-          key: ${{ runner.os }}-ndk-27.0.12077973-cmake-3.22.1
-
-      - name: Install Android NDK and CMake
-        if: steps.ndk-cache.outputs.cache-hit != 'true'
+      - name: Install Android NDK & CMake
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install \
@@ -57,6 +47,18 @@ jobs:
             "cmake;3.22.1" \
             "platforms;android-35" \
             "build-tools;35.0.0"
+
+      - name: Run 5-target KMP tests & atomic publishToMavenLocal smoke check
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :weft-core:jvmTest :weft-core:testReleaseUnitTest :weft-core:iosSimulatorArm64Test \
+                    :weft-compose:jvmTest :weft-compose:testReleaseUnitTest \
+                    :weft-bom:publishToMavenLocal :weft-core:publishToMavenLocal :weft-compose:publishToMavenLocal --stacktrace
+          VERSION=$(./gradlew -q printVersion)
+          python3 ../scripts/verify_maven_metadata.py \
+            --version "$VERSION" \
+            --targets android,jvm,iosArm64,iosSimulatorArm64,wasmJs
 
       - name: Build release artifacts
         run: |
@@ -67,23 +69,26 @@ jobs:
             LICENSE README.md
 
           cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease publishToMavenLocal --stacktrace
+          ./gradlew assembleRelease --stacktrace
           cd ..
 
           find android/weft-core/build/outputs/aar -name '*-release.aar' -exec cp {} dist/weft-core-release.aar \;
           find android/weft-compose/build/outputs/aar -name '*-release.aar' -exec cp {} dist/weft-compose-release.aar \;
           find android/sample-app/build/outputs/apk/release -name '*.apk' -exec cp {} dist/ \;
 
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+          (cd dist && shasum -a 256 * > SHA256SUMS.txt)
           ls -lh dist/
 
-      - name: Publish Maven packages to GitHub Packages
+      - name: Publish all 5 KMP targets atomically to GitHub Packages
         working-directory: android
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew publish --stacktrace
+        run: |
+          ./gradlew :weft-bom:publishAllPublicationsToGitHubPackagesRepository \
+                    :weft-core:publishAllPublicationsToGitHubPackagesRepository \
+                    :weft-compose:publishAllPublicationsToGitHubPackagesRepository \
+                    --stacktrace
 
       - name: Create GitHub Release
         env:

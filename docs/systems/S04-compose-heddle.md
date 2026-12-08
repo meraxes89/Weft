@@ -1,45 +1,47 @@
 # S04 — Compose Heddle
 
 ## Purpose
-Jetpack Compose draw-phase integration (`android/weft-compose/src/main/kotlin/dev/weft/compose/`) that claims the latest frame during `DrawScope` without triggering Compose recomposition, plus the Choreographer-driven `GraphicsLayer` / `RenderNode` pipeline (`Modifier.weftLayer`, `WeftFrameHub`) and `android/sample-app/` as the standalone showcase.
+KMP Compose Multiplatform draw-phase integration (`android/weft-compose/src/commonMain/kotlin/dev/weft/compose/`, `androidMain`, `skikoMain`) that claims the latest frame during `DrawScope` / `GraphicsLayer` without triggering Compose recomposition, plus `android/sample-app/` as the standalone Android showcase.
 
 ## Sources
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftHeddle.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftModifiers.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftCanvasNode.kt` (refactored onto `BaseWeftDrawNode` in Workstream 4)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/BaseWeftDrawNode.kt` (shared Choreographer / hazard-pin / `WeftIdlePolicy` / AutoPark lifecycle, Workstream 4)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftCanvasScopeModifier.kt` (`Modifier.weftCanvasScope` + unboxed `WeftCanvasScopeDrawer` SAM)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftPlayheadCanvasModifier.kt` (`Modifier.weftPlayheadCanvas` / `weftPlayheadCanvasExact` + unboxed `WeftPlayheadDrawer` / `WeftPlayheadExactDrawer` SAMs)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftLayerScope.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftLayerModifier.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftFrameHub.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftHubLayerNode.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/WeftBlurCache.kt`
-- `android/weft-core/src/main/kotlin/dev/weft/WeftWakeable.kt`
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftUniformScope.kt` (public AGSL uniform receivers — zero API 31/33 framework types)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftShaderBackend.kt` (`Agsl33Backend` / `Blur31Backend` / `NoOpCompatBackend` SDK dispatch)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftUniformScopeImpl.kt` (cursor-indexed `UniformDirtyTracker`)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftShaderNodes.kt` (`WeftShaderEffectNode`, `WeftShaderDrawNode`)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/shader/WeftShaderModifiers.kt` (`Modifier.weftShaderEffect`, `Modifier.weftShaderDraw`)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/texture/WeftBitmapTexture.kt` (ping-pong zero-copy GPU texture bridge)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/pacer/WeftClaimGate.kt` (`WeftClaimSource` / `WeftClaimEpoch` / `WeftClaimGate`)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/threshold/WeftTimestampIndex.kt` (sorted-timestamp line-index resolver)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/threshold/WeftIndexObserver.kt` (`WeftIndexObserver`, `rememberWeftDiscreteInt`, `WeftDiscreteIntEffect`)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/text/WeftSweepSegments.kt` + `WeftCompiledTextSweep.kt` (flat segment contracts + layout-time compiler)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/text/WeftSweepMath.kt` (pure LTR/RTL frontier + emphasis envelope math)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/text/WeftGlowPalette.kt` (constant-sigma quantized-alpha Shadow LUT)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/text/WeftTextSweepStyle.kt` (KMP-clean style + unboxed `WeftPlayheadExtractor`)
-- `android/weft-compose/src/main/kotlin/dev/weft/compose/text/WeftTextSweepNodes.kt` (`WeftTextSweepNode` hub subscriber + standalone driver + `Modifier.weftTextSweep`)
-- `android/weft-compose/src/test/kotlin/dev/weft/compose/threshold/WeftThresholdTest.kt`
-- `android/weft-compose/src/test/kotlin/dev/weft/compose/text/WeftTextSweepMathTest.kt`
-- `android/weft-compose/src/test/kotlin/dev/weft/compose/text/WeftTextSweepNodeTest.kt`
+- `android/weft-compose/src/androidMain/kotlin/dev/weft/compose/WeftHeddle.kt`
+- `android/weft-compose/src/androidMain/kotlin/dev/weft/compose/WeftModifiers.kt`
+- `android/weft-compose/src/androidMain/kotlin/dev/weft/compose/WeftCanvasNode.kt` (refactored onto `BaseWeftDrawNode` in Workstream 4)
+- `android/weft-compose/src/androidMain/kotlin/dev/weft/compose/WeftLayerHeddle.android.kt`
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftPlatform.kt` (`WeftFrameScheduler`, `supportsHardwareBlur`, `rememberWeftSlotChannel`, `rememberWeftPlayheadChannel`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/BaseWeftDrawNode.kt` (shared VSYNC / hazard-pin / `WeftIdlePolicy` / AutoPark lifecycle, Workstream 4)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftCanvasScopeModifier.kt` (`Modifier.weftCanvasScope` + unboxed `WeftCanvasScopeDrawer` SAM)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftPlayheadCanvasModifier.kt` (`Modifier.weftPlayheadCanvas` / `weftPlayheadCanvasExact` + unboxed `WeftPlayheadDrawer` / `WeftPlayheadExactDrawer` SAMs)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftLayerScope.kt`
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftLayerModifier.kt`
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftFrameHub.kt`
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftHubLayerNode.kt`
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/WeftBlurCache.kt`
+- `android/weft-core/src/commonMain/kotlin/dev/weft/WeftWakeable.kt`
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/shader/WeftUniformScope.kt` (public AGSL/SkSL uniform receivers)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/shader/WeftShaderBackend.kt` + `androidMain` (`Agsl33Backend` / `Blur31Backend`) + `skikoMain` (`SkikoShaderBackend`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/shader/WeftUniformScopeImpl.kt` (cursor-indexed `UniformDirtyTracker`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/shader/WeftShaderNodes.kt` (`WeftShaderEffectNode`, `WeftShaderDrawNode`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/shader/WeftShaderModifiers.kt` (`Modifier.weftShaderEffect`, `Modifier.weftShaderDraw`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/texture/WeftBitmapTexture.kt` + `androidMain` + `skikoMain` (ping-pong zero-copy GPU texture bridge)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/pacer/WeftClaimGate.kt` (`WeftClaimSource` / `WeftClaimEpoch` / `WeftClaimGate`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/threshold/WeftTimestampIndex.kt` (sorted-timestamp line-index resolver)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/threshold/WeftIndexObserver.kt` (`WeftIndexObserver`, `rememberWeftDiscreteInt`, `WeftDiscreteIntEffect`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/text/WeftCompiledTextSweep.kt` (flat segment contracts + layout-time compiler)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/text/WeftSweepMath.kt` (pure LTR/RTL frontier + emphasis envelope math)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/text/WeftGlowPalette.kt` (constant-sigma quantized-alpha Shadow LUT)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/text/WeftTextSweepStyle.kt` (KMP-clean style + unboxed `WeftPlayheadExtractor`)
+- `android/weft-compose/src/commonMain/kotlin/dev/weft/compose/text/WeftTextSweepNodes.kt` (`WeftTextSweepNode` hub subscriber + standalone driver + `Modifier.weftTextSweep` using `ClipOp.Difference`)
+- `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/threshold/WeftThresholdTest.kt`
+- `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/text/WeftTextSweepMathTest.kt`
+- `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/text/WeftTextSweepNodeTest.kt`
 - `android/sample-app/src/main/kotlin/dev/weft/sample/MainActivity.kt`
 - `android/sample-app/src/test/kotlin/dev/weft/sample/SampleFrameAllocTest.kt`
 - `android/sample-app/src/androidTest/kotlin/dev/weft/sample/SampleAppEndToEndTest.kt`
 - `android/sample-app/src/androidTest/kotlin/dev/weft/sample/LmkReattachTest.kt`
-- `android/weft-compose/src/test/kotlin/dev/weft/compose/WeftLayerNodeTest.kt`
-- `android/weft-compose/src/test/kotlin/dev/weft/compose/WeftFrameHubTest.kt`
-- `android/weft-compose/src/test/kotlin/dev/weft/compose/WeftCanvasScopeNodeTest.kt` (Workstream 4: static slot gating, 120 Hz playhead redraw vs paused quiescence, AutoPark park/wake)
+- `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/WeftLayerNodeTest.kt`
+- `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/WeftFrameHubTest.kt`
+- `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/WeftCanvasScopeNodeTest.kt` (Workstream 4: static slot gating, 120 Hz playhead redraw vs paused quiescence, AutoPark park/wake)
 
 ## Boundary Rules
 - `claim()` runs inside the draw phase / `Choreographer.FrameCallback` only (`weftDraw`, `weftDrawWords`, `weftCanvas`, `weftCanvasScope`, `weftPlayheadCanvas`, `weftLayer`, `weftFrameHub`), never during composition or layout.

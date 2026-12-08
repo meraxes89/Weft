@@ -45,20 +45,38 @@ jobs:
           mkdir -p /tmp/weft-jni
           gcc -O2 -std=c11 -Wall -Wextra -Werror -shared -fPIC -D_GNU_SOURCE \
             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -Icore/c/include \
-            android/weft-core/src/main/cpp/weft_jni.c \
+            android/weft-core/src/androidMain/cpp/weft_jni.c \
             core/c/src/triad/weft.c core/c/src/fanout/fanout.c \
             core/c/src/fanout/fanout_hp.c core/c/src/fanout/fanout_simd.c \
             -o /tmp/weft-jni/libweft_core.so
 
-      - name: Run unit + JNI tests
+      - name: Run KMP JVM + Android unit/JNI tests & WasmJS compile
         working-directory: android
         env:
           WEFT_NATIVE_LIB: /tmp/weft-jni/libweft_core.so
           WEFT_REQUIRE_JNI: "true"
         run: |
           chmod +x gradlew
-          ./gradlew test --stacktrace
+          ./gradlew :weft-core:jvmTest \
+                    :weft-core:testDebugUnitTest \
+                    :weft-core:testReleaseUnitTest \
+                    :weft-compose:jvmTest \
+                    :weft-compose:testDebugUnitTest \
+                    :weft-compose:testReleaseUnitTest \
+                    :weft-core:compileKotlinWasmJs \
+                    :weft-compose:compileKotlinWasmJs \
+                    :sample-app:testDebugUnitTest \
+                    --stacktrace
 
       - name: Assemble release AARs & APK
         working-directory: android
         run: ./gradlew assembleRelease --stacktrace
+
+      - name: Smoke test publishToMavenLocal & verify Gradle Module Metadata
+        working-directory: android
+        run: |
+          ./gradlew :weft-bom:publishToMavenLocal \
+                    :weft-core:publishToMavenLocal \
+                    :weft-compose:publishToMavenLocal --stacktrace
+          VERSION=$(./gradlew -q printVersion)
+          python3 ../scripts/verify_maven_metadata.py --version "$VERSION" --targets android,jvm,wasmJs
