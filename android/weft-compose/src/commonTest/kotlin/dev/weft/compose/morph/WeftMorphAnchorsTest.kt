@@ -1,6 +1,9 @@
 package dev.weft.compose.morph
 
 import dev.weft.WeftSlotChannel
+import dev.weft.compose.WeftFrameCallback
+import dev.weft.compose.WeftFrameScheduler
+import dev.weft.compose.WeftWakeAuthority
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -29,9 +32,16 @@ class WeftMorphAnchorsTest {
 
     @Test
     fun morphStateFollowsFiveStateLifecycle() {
+        val noOpScheduler = object : WeftFrameScheduler {
+            override fun postFrameCallback(callback: WeftFrameCallback) {}
+            override fun removeFrameCallback(callback: WeftFrameCallback) {}
+        }
         val channel = WeftSlotChannel(slotBytes = 16, maxReaders = 2)
         try {
-            val controller = WeftSheetMorphController(channel)
+            val controller = WeftSheetMorphController(
+                channel,
+                wakeAuthority = WeftWakeAuthority(noOpScheduler),
+            )
             assertEquals(WeftMorphState.Collapsed, controller.morphState)
 
             controller.beginExpand(miniPlayerLayer = null)
