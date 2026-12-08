@@ -124,3 +124,9 @@ One screen-scoped quantized `RenderEffect` pool shared across a `LazyColumn`: ra
 - **Zero-Collector `WeftSheetMorph`:** `WeftSheetMorphController` keeps expanded sheet subtrees unmounted during `WeftSheetPhase.Collapsed`, captures a 1-frame `GraphicsLayer` snapshot before unmounting on collapse, and animates `WeftSheetMorphOverlay` via `Modifier.weftLayer` during `WeftSheetPhase.Morphing`.
 - **Sibling-Isolated `0.25x` `WeftBackdrop`:** `WeftGlassSiblingContainer` isolates Layer 0 (low-frequency `32 px`-quantized `0.25x` FBO gated by `WeftBackdropGate` velocity hysteresis `> 1200 px/s` freeze / `< 400 px/s` resume) from Layer 1 (`120 Hz` interactive foreground).
 - **Fling-Aware `WeftTexturePool`:** Clamps decoded artwork to `<= 360 px` (`24 MB` LRU), decodes via `ImageDecoder.ALLOCATOR_HARDWARE` on Android API 28+ (`decodeHardwareBitmap`), and defers GPU binding during fast flings (`> 2500 px/s`).
+
+## `v0.5.0` Pipeline Boundaries (`ADR-0005`)
+- **`WeftConfig` & `WeftBootGate`:** Runtime kill switches (`deferBootInit`, `enableSheetMorphProxy`, `multiRatePlaybackPlanes`, `enableScrollPipeline`) and lock-free `Frame0 -> PostFrame1 -> Warmed` cold-start gating for `TriadNative` (`weft_core`), `WeftShaderWarmupEffect`, and `baseline-prof.txt`.
+- **5-State `WeftSheetMorphHost` & `WeftMorphAnchors`:** `FloatArray(16)` bounds table and 4-primitive proxy (`Collapsed -> Expanding -> ExpandedShell -> Hydrated -> Collapsing`) deferring heavy subtrees 1 frame past settle.
+- **Multi-Rate `WeftRenderPlaneHost`:** `0.25x` (`32 px`-aligned) `24-30 Hz` `AmbientPlane`, `0 Hz` cached `StaticChromePlane`, and `120 Hz` direct-canvas `MotionPlane`.
+- **Zero-Recomposition Scroll Pipeline:** `WeftScrollVelocityBus`, `Modifier.weftTrackScroll`, `Modifier.weftScrollShed`, and `WeftLazyPrefetchHost` lookahead ranges.

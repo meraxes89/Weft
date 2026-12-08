@@ -1,7 +1,14 @@
 package dev.weft.compose.shader
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.weft.WeftConfig
+import dev.weft.boot.WeftBootGate
 import dev.weft.telemetry.WeftTelemetry
 
 /**
@@ -36,7 +43,15 @@ public object WeftShaderWarmup {
 public fun WeftShaderWarmupEffect(
     specs: List<Triple<String, String, String>>,
 ) {
-    LaunchedEffect(specs) {
+    var warmed by remember { mutableStateOf(!WeftConfig.deferBootInit || WeftBootGate.isWarmed) }
+    DisposableEffect(Unit) {
+        if (!warmed) {
+            WeftBootGate.onWarmed { warmed = true }
+        }
+        onDispose { }
+    }
+    LaunchedEffect(specs, warmed) {
+        if (!warmed) return@LaunchedEffect
         for (i in specs.indices) {
             val (key, agsl, sksl) = specs[i]
             WeftShaderWarmup.warmSpec(key = key, agslSource = agsl, skslSource = sksl)

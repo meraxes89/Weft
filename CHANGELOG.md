@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
+### Added
+- **Cold-Start `WeftBootGate` & Runtime `WeftConfig` (`weft-core`, `WeftBootGate.kt`, `WeftConfig.kt`, `ADR-0005`):** Added `WeftBootStage` (`Frame0 -> PostFrame1 -> Warmed`) and `WeftConfig` runtime kill switches (`deferBootInit`, `enableSheetMorphProxy`, `multiRatePlaybackPlanes`, `enableScrollPipeline`), deferred `TriadNative` `System.loadLibrary("weft_core")` past Frame 1, gated `WeftShaderWarmupEffect` on `WeftBootStage.Warmed`, and added `weft-compose/src/androidMain/baseline-prof.txt`. Backed by `WeftBootGateTest`.
+- **5-State `WeftSheetMorphHost` & `WeftMorphAnchors` (`weft-compose`, `WeftSheetMorph.kt`):** Added `WeftMorphState` (`Collapsed -> Expanding -> ExpandedShell -> Hydrated -> Collapsing`), `FloatArray(16)` `WeftMorphAnchors`, and `WeftSheetMorphHost` keeping heavy expanded subtrees unmounted during morphs and hydrating deferred content 1 frame after settle. Backed by `WeftMorphAnchorsTest`.
+- **Multi-Rate `WeftRenderPlaneHost` (`weft-compose`, `WeftRenderPlaneHost.kt`):** Added 3-plane coordinator splitting `0.25x` (`32 px`-quantized) `24-30 Hz` `AmbientPlane`, `1.0x` `0 Hz` cached `StaticChromePlane`, and `1.0x` `120 Hz` direct-canvas `MotionPlane`. Backed by `WeftRenderPlaneHostTest`.
+- **Zero-Recomposition Scroll Pipeline (`weft-compose`, `WeftScrollPipeline.kt`):** Added `WeftScrollVelocityBus`, `Modifier.weftTrackScroll`, `Modifier.weftScrollShed`, and `WeftLazyPrefetchHost` lookahead helpers. Backed by `WeftScrollVelocityBusTest`.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
