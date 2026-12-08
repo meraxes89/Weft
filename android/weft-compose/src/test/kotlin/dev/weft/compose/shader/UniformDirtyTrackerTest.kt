@@ -20,6 +20,7 @@ class UniformDirtyTrackerTest {
 
     private class CountingBackend : WeftShaderBackend {
         override val supportsAgsl: Boolean = true
+        override val supportsBlurFallback: Boolean = false
 
         var buildCount = 0
             private set
