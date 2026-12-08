@@ -108,9 +108,9 @@ public fun WeftSheetMorphOverlay(
             .fillMaxSize()
             .background(scrimColor.copy(alpha = 0.35f))
             .weftLayer(reader) {
-                val progress = floats.get(0).coerceIn(0f, 1f)
-                val dragX = if (floats.limit() > 2) floats.get(2) else 0f
-                val dragY = if (floats.limit() > 3) floats.get(3) else 0f
+                val progress = if (floats.capacity() > 0) floats.get(0).coerceIn(0f, 1f) else 0f
+                val dragX = if (floats.capacity() > 2) floats.get(2) else 0f
+                val dragY = if (floats.capacity() > 3) floats.get(3) else 0f
                 alpha = progress.coerceIn(0.05f, 1f)
                 translationX = dragX
                 translationY = dragY
