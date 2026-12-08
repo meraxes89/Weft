@@ -3,7 +3,6 @@ package dev.weft.compose.shader
 import android.graphics.Paint
 import android.os.Build
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import dev.weft.WeftSlotReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +27,10 @@ import java.nio.IntBuffer
  * `android.graphics.RuntimeShader` (API 33) or `android.graphics.RenderEffect` (API 31).
  *
  * NATIVE graphics mode routes the API 31+ assertions through the REAL Skia-backed
- * `RenderEffect`/`RuntimeShader` implementations.
+ * `RenderEffect`/`RuntimeShader` implementations. NOTE: Robolectric's nativeruntime uses
+ * S-era SkSL for SDK 33/34 (no `shader.eval()`) and modern AGSL only on SDK 35+, so the
+ * uniform-path shader below deliberately samples no child shader; the child-consuming
+ * `createRuntimeShaderEffect` wrap is exercised on SDK 35 (modern AGSL natives).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 30, 31, 32, 33, 35])
@@ -45,13 +47,22 @@ class WeftShaderApiIsolationTest {
         override fun byteView(slot: Int): ByteBuffer = buf
     }
 
+    /** Era-agnostic uniform-only AGSL (valid across S-era and V-era Robolectric natives). */
     private val agslSource = """
-        uniform shader content;
         uniform float2 uSize;
         uniform int uMode;
-        uniform half4 uTint;
+        uniform float4 uTint;
+        half4 main(float2 p) {
+            float2 uv = p / max(uSize.x, 1.0);
+            return half4(uv.x * uTint.r, uv.y * uTint.g, float(uMode) * 0.25 * uTint.b, uTint.a);
+        }
+    """.trimIndent()
+
+    /** Child-consuming AGSL — requires modern (V+) natives; used for the RenderEffect wrap. */
+    private val agslSourceWithChild = """
+        uniform shader content;
         half4 main(float2 fragCoord) {
-            return content.eval(fragCoord) * half4(0.5) + uTint + half4(float(uMode));
+            return content.eval(fragCoord) * half4(0.5);
         }
     """.trimIndent()
 
@@ -72,20 +83,28 @@ class WeftShaderApiIsolationTest {
                 assertTrue(backend.supportsAgsl)
                 assertFalse(backend.supportsBlurFallback)
 
-                // Full AGSL uniform/RenderEffect path executes with zero linkage errors.
+                // Real RuntimeShader construction + uniform setters with zero linkage errors.
                 val scope = WeftUniformScopeImpl(backend, 1e-4f)
                 scope.beginPass(0, emptyFloats, emptyInts, 1_000L, 900L)
                 scope.setFloat("uSize", 100f, 200f)
                 scope.setInt("uMode", 1)
-                scope.setColor("uTint", Color(0xFF00FF00))
-                assertTrue(scope.endPass())
-                assertNotNull(
-                    "createRuntimeShaderEffect must succeed on API $sdk",
-                    backend.buildRuntimeRenderEffect("content"),
-                )
+                scope.setFloat("uTint", 1f, 1f, 1f, 1f)
+                assertTrue("frame 0 is always the initial dirty push", scope.endPass())
+
+                // Paint binding is pure reference assignment (safe on every API 33+).
                 val paint = Paint()
                 assertTrue(backend.bindToPaint(paint))
                 assertNotNull(paint.shader)
+
+                if (sdk >= 35) {
+                    // Modern AGSL natives: exercise the child-consuming
+                    // RenderEffect.createRuntimeShaderEffect wrap (AOSP Catch #1 path).
+                    val agslBackend = WeftShaderBackendFactory.create(agslSourceWithChild)
+                    assertNotNull(
+                        "createRuntimeShaderEffect must succeed on API $sdk",
+                        agslBackend.buildRuntimeRenderEffect("content"),
+                    )
+                }
             }
             sdk >= 31 -> {
                 assertTrue("API $sdk must resolve Blur31Backend", backend is Blur31Backend)
