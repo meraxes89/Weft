@@ -224,6 +224,8 @@ class WeftFrameHubTest {
                 ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).asFloatBuffer()
             override fun intView(slot: Int): IntBuffer =
                 ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).asIntBuffer()
+            override fun byteView(slot: Int): ByteBuffer =
+                ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
         }
         val sourceA = WeftSlotReaderSource(reader)
         val scheduler = FakeWeftFrameScheduler()
