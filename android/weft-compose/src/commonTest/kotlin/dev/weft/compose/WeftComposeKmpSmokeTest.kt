@@ -15,8 +15,8 @@ class WeftComposeKmpSmokeTest {
         assertEquals(1, index.resolve(2_500L))
 
         val gate = WeftClaimGate(cadenceDivisor = 2, minIntervalNanos = 0L)
-        assertTrue(gate.shouldRecord(claimEpoch = 1L, frameTimeNanos = 10_000_000L))
-        assertFalse(gate.shouldRecord(claimEpoch = 2L, frameTimeNanos = 18_333_333L))
-        assertTrue(gate.shouldRecord(claimEpoch = 3L, frameTimeNanos = 26_666_666L))
+        assertTrue(gate.shouldRecord(currentEpoch = 1L, frameTimeNanos = 10_000_000L))
+        assertFalse(gate.shouldRecord(currentEpoch = 2L, frameTimeNanos = 18_333_333L))
+        assertTrue(gate.shouldRecord(currentEpoch = 3L, frameTimeNanos = 26_666_666L))
     }
 }

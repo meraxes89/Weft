@@ -64,13 +64,13 @@ import dev.weft.weftNanoTime
 internal class WeftShaderEffectNode(
     private var reader: WeftSlotReader,
     private var agslSource: String,
-    private var skslSource: String,
     private var inputShaderName: String,
     private var enabled: Boolean,
     private val uniformEpsilon: Float,
     private var freshnessRing: FreshnessRing?,
     internal var onBlurFallback: (WeftBlurFallbackScope.() -> Unit)?,
     internal var onUniforms: WeftShaderEffectScope.() -> Unit,
+    private var skslSource: String = agslSource,
     private val scheduler: WeftFrameScheduler = defaultWeftFrameScheduler(),
 ) : Modifier.Node(), LayoutModifierNode, WeftFrameCallback, WeftClaimSource {
 
@@ -252,11 +252,11 @@ internal class WeftShaderEffectNode(
 internal class WeftShaderDrawNode(
     private var reader: WeftSlotReader,
     private var agslSource: String,
-    private var skslSource: String,
     private var enabled: Boolean,
     private var freshnessRing: FreshnessRing?,
     internal var onFallbackDraw: ((Canvas, WeftFloatView, WeftIntView, Float, Float) -> Unit)?,
     internal var onUniforms: WeftUniformScope.() -> Unit,
+    private var skslSource: String = agslSource,
     private val scheduler: WeftFrameScheduler = defaultWeftFrameScheduler(),
 ) : Modifier.Node(), DrawModifierNode, WeftFrameCallback, WeftClaimSource {
 

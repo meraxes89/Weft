@@ -94,8 +94,8 @@ private data class WeftShaderEffectElement(
 ) : ModifierNodeElement<WeftShaderEffectNode>() {
 
     override fun create(): WeftShaderEffectNode = WeftShaderEffectNode(
-        reader, agslSource, skslSource, inputShaderName, enabled, uniformEpsilon, freshnessRing,
-        onBlurFallback, onUniforms,
+        reader, agslSource, inputShaderName, enabled, uniformEpsilon, freshnessRing,
+        onBlurFallback, onUniforms, skslSource = skslSource,
     )
 
     override fun update(node: WeftShaderEffectNode) {
@@ -124,7 +124,8 @@ private data class WeftShaderDrawElement(
 ) : ModifierNodeElement<WeftShaderDrawNode>() {
 
     override fun create(): WeftShaderDrawNode = WeftShaderDrawNode(
-        reader, agslSource, skslSource, enabled, freshnessRing, onFallbackDraw, onUniforms,
+        reader, agslSource, enabled, freshnessRing, onFallbackDraw, onUniforms,
+        skslSource = skslSource,
     )
 
     override fun update(node: WeftShaderDrawNode) {

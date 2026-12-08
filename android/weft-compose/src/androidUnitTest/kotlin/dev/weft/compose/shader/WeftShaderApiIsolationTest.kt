@@ -92,9 +92,9 @@ class WeftShaderApiIsolationTest {
                 assertTrue("frame 0 is always the initial dirty push", scope.endPass())
 
                 // Paint binding is pure reference assignment (safe on every API 33+).
-                val paint = Paint()
+                val paint = androidx.compose.ui.graphics.Paint()
                 assertTrue(backend.bindToPaint(paint))
-                assertNotNull(paint.shader)
+                assertNotNull(paint.asFrameworkPaint().shader)
 
                 if (sdk >= 35) {
                     // Modern AGSL natives: exercise the child-consuming
