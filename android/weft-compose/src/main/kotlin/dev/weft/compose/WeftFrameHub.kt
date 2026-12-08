@@ -40,7 +40,12 @@ public class WeftFrameHub internal constructor(
     private var parked: Boolean = false
     private var channelClosed: Boolean = false
 
-    internal interface WeftHubSubscriber {
+    /**
+     * Public subscriber contract: attach arbitrary zero-alloc observers
+     * (`WeftIndexObserver`, `WeftTextSweepNode`) to the hub's single VSYNC
+     * claim pass. Internal fan-out fields stay `var` for the intrusive list.
+     */
+    public interface WeftHubSubscriber {
         var prevSub: WeftHubSubscriber?
         var nextSub: WeftHubSubscriber?
         val isSubscriberEnabled: Boolean
@@ -77,7 +82,7 @@ public class WeftFrameHub internal constructor(
         }
     }
 
-    internal fun attach(sub: WeftHubSubscriber) {
+    public fun attach(sub: WeftHubSubscriber) {
         // O(1) zero-alloc intrusive head insert
         sub.prevSub = null
         sub.nextSub = head
@@ -106,7 +111,7 @@ public class WeftFrameHub internal constructor(
         }
     }
 
-    internal fun detach(sub: WeftHubSubscriber) {
+    public fun detach(sub: WeftHubSubscriber) {
         val prev = sub.prevSub
         val next = sub.nextSub
         if (prev != null) prev.nextSub = next else head = next
