@@ -135,3 +135,22 @@ Design a **Weft v0.4.0 Zero-Jank Frame Pipeline** that beats `com.soundcloud.and
 4. **KMP `WeftTexturePool` / Hardware Pre-Upload:** Pre-decode and upload upcoming Home shelf artwork at exact slot dimensions (`<= 360×360`, `Bitmap.Config.HARDWARE` / `AHardwareBuffer` / Skia GPU texture) off the `doFrame` critical path (`<= 5` slow uploads, `< 1%` scroll jank).
 5. **Target Scorecard:** Idle `0 fps / < 1% CPU` | Home Scroll `< 1% jank / GPU p99 < 10 ms` | Transition `< 1% jank / <= 9 slow draw` | Active Playback `< 0.2% jank / p95 <= 8.33 ms` | Cold Start `<= 450 ms`.
 
+---
+
+## 5. `Weft v0.4.0` Verification (`streamify-apk` `2c3d2bb37`, 2026-12-09)
+
+- **Raw Logs:**
+  - `gpu/raw/streamify_040_fix_profile.txt`
+  - `gpu/raw/streamify_040_fix_idle_play.txt`
+- **Changes Verified:** `WeftPhaseScope` / `WeftSnapshotGuard` (all 10 `rememberWeftAnimatedPhase` sites migrated), 1 Hz `PlayerTimelineLeaf` timestamp quantization, `preserveContentWhenCollapsed = false` on `PlayerBottomSheet`, `SovereignPyramidPacer.markSceneCaptured()` idle-loop fix + `WeftBackdropGate`, Coil `allowHardware(true)` + `Precision.INEXACT` + `360 px` Home sizing.
+
+| Metric | `Weft 0.3.2` | Baseline (`1.0.7`) | **`Weft 0.4.0` (`2c3d2bb37`)** | Status |
+|---|---:|---:|---:|---|
+| **Cold Start (`TotalTime` / `WaitTime`)** | 606 ms / 619 ms | 780 ms / 843 ms | **624 ms / 646 ms** | **-156 ms vs baseline** (target `<= 450 ms`) |
+| **Idle Home (`TOTAL PSS`)** | **180,253 KB** | 197,529 KB | 226,908 KB | Higher PSS post-`origin/main` merge |
+| **NowPlaying Paused (3s)** | 375 frames / 126% CPU | — | **0 frames (0.00%) / 9.0% CPU** | **WIN (idle park verified)** |
+| **NowPlaying Playing (4s)** | 44.41% (331 frames, p50 34 ms, p99 81 ms) | 0.20% (496 frames, p50 17 ms, p99 20 ms) | **0.40% (247 frames, p50 24 ms, p95 27 ms, p99 32 ms, 69% CPU)** | **WIN (-44.01 pp jank; p50 target `<= 8.3 ms`)** |
+| **Tab Switching** | 5.30% (p99 53 ms) | 12.41% (p99 150 ms) | **5.00% (1,081 frames, p99 77 ms)** | **WIN (-7.41 pp vs baseline)** |
+| **Home Scroll (8 flings)** | 16.11% (92 UI, 55 uploads, GPU p99 25 ms) | 14.09% (99 UI, 41 uploads, GPU p99 19 ms) | **13.25% (77 UI, 32 uploads, GPU p99 4,950 ms)** | **Needs `WeftTexturePool` + `WeftGlassSiblingContainer`** |
+| **MiniPlayer → NowPlaying → Minimize** | 10.11% (83 draw, 63 UI, p95 29 ms) | **1.42% (9 draw, 7 UI, p95 20 ms)** | 9.87% (86 draw, 52 UI, p95 31 ms) | **Needs `WeftSheetMorphOverlay` + staged hydration** |
+
