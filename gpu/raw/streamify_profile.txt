@@ -1,0 +1,89 @@
+========================================
+PROFILING: com.streamify.app
+========================================
+
+--- 1. COLD START ---
+Starting: Intent { cmp=com.streamify.app/com.maxrave.simpmusic.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.streamify.app/com.maxrave.simpmusic.MainActivity
+TotalTime: 466
+WaitTime: 470
+Complete
+
+--- 2. IDLE HOME MEMINFO ---
+** MEMINFO in pid 12976 [com.streamify.app] **
+           Java Heap:    76880                          91416
+         Native Heap:    41476                          42644
+                Code:    47732                         169912
+               Stack:     5072                           5080
+            Graphics:    11836                          11840
+       Private Other:     6084
+              System:    15345
+           TOTAL PSS:   204425            TOTAL RSS:   331644       TOTAL SWAP PSS:      251
+
+--- 3. HOME SCROLL GFXINFO (5 down + 3 up flings) ---
+Total frames rendered: 776
+Janky frames: 96 (12.37%)
+Janky frames (legacy): 432 (55.67%)
+50th percentile: 15ms
+90th percentile: 36ms
+95th percentile: 42ms
+99th percentile: 48ms
+Number Missed Vsync: 55
+Number High input latency: 1347
+Number Slow UI thread: 69
+Number Slow bitmap uploads: 57
+Number Slow issue draw commands: 96
+Number Frame deadline missed: 96
+50th gpu percentile: 8ms
+90th gpu percentile: 18ms
+95th gpu percentile: 20ms
+99th gpu percentile: 4950ms
+
+--- 4. TAB SWITCHING GFXINFO (Analytics -> Library -> Search -> Home) ---
+Total frames rendered: 998
+Janky frames: 73 (7.31%)
+Janky frames (legacy): 501 (50.20%)
+50th percentile: 15ms
+90th percentile: 29ms
+95th percentile: 38ms
+99th percentile: 73ms
+Number Missed Vsync: 41
+Number Slow UI thread: 60
+Number Slow issue draw commands: 71
+Number Frame deadline missed: 73
+50th gpu percentile: 8ms
+90th gpu percentile: 14ms
+95th gpu percentile: 17ms
+99th gpu percentile: 22ms
+
+--- 5. MINIPLAYER -> FULLSCREEN NOWPLAYING -> MINIMIZE ---
+NowPlaying Meminfo:
+           Java Heap:    57724                          79104
+         Native Heap:    68656                          69812
+            Graphics:     4616                           4620
+           TOTAL PSS:   224820            TOTAL RSS:   355604       TOTAL SWAP PSS:      153
+NowPlaying CPU sample (3s):
+  Mem:  7648364K total,  7457832K used,   190532K free,     8932K buffers
+ Swap:  8388604K total,  3692808K used,  4695796K free,  2452536K cached
+800%cpu 120%user   0%nice  79%sys 588%idle   1%iow  10%irq   2%sirq   0%host
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+12976 u0_a759      10 -10  17G 311M 186M R 99.0   4.1   0:44.61 com.streamify.app
+Total frames rendered: 872
+Janky frames: 117 (13.42%)
+Janky frames (legacy): 571 (65.48%)
+50th percentile: 17ms
+90th percentile: 36ms
+95th percentile: 40ms
+99th percentile: 46ms
+Number Missed Vsync: 89
+Number Slow UI thread: 94
+Number Slow issue draw commands: 117
+Number Frame deadline missed: 117
+50th gpu percentile: 12ms
+90th gpu percentile: 20ms
+95th gpu percentile: 21ms
+99th gpu percentile: 23ms
+
+DONE: com.streamify.app

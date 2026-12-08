@@ -1,0 +1,89 @@
+========================================
+PROFILING: com.soundcloud.android
+========================================
+
+--- 1. COLD START ---
+Starting: Intent { cmp=com.soundcloud.android/com.maxrave.simpmusic.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.soundcloud.android/com.maxrave.simpmusic.MainActivity
+TotalTime: 780
+WaitTime: 843
+Complete
+
+--- 2. IDLE HOME MEMINFO ---
+** MEMINFO in pid 13718 [com.soundcloud.android] **
+           Java Heap:    68644                          83328
+         Native Heap:    43960                          45112
+                Code:    36372                         179112
+               Stack:     5180                           5188
+            Graphics:    11092                          11096
+       Private Other:     7812
+              System:    24469
+           TOTAL PSS:   197529            TOTAL RSS:   335480       TOTAL SWAP PSS:      259
+
+--- 3. HOME SCROLL GFXINFO (5 down + 3 up flings) ---
+Total frames rendered: 809
+Janky frames: 114 (14.09%)
+Janky frames (legacy): 441 (54.51%)
+50th percentile: 14ms
+90th percentile: 36ms
+95th percentile: 44ms
+99th percentile: 73ms
+Number Missed Vsync: 67
+Number High input latency: 1386
+Number Slow UI thread: 99
+Number Slow bitmap uploads: 41
+Number Slow issue draw commands: 114
+Number Frame deadline missed: 114
+50th gpu percentile: 9ms
+90th gpu percentile: 16ms
+95th gpu percentile: 18ms
+99th gpu percentile: 19ms
+
+--- 4. TAB SWITCHING GFXINFO (Analytics -> Library -> Search -> Home) ---
+Total frames rendered: 403
+Janky frames: 50 (12.41%)
+Janky frames (legacy): 270 (67.00%)
+50th percentile: 18ms
+90th percentile: 34ms
+95th percentile: 61ms
+99th percentile: 150ms
+Number Missed Vsync: 28
+Number Slow UI thread: 41
+Number Slow issue draw commands: 50
+Number Frame deadline missed: 50
+50th gpu percentile: 11ms
+90th gpu percentile: 14ms
+95th gpu percentile: 17ms
+99th gpu percentile: 25ms
+
+--- 5. MINIPLAYER -> FULLSCREEN NOWPLAYING -> MINIMIZE ---
+NowPlaying Meminfo:
+           Java Heap:    81632                         105312
+         Native Heap:    69460                          70628
+            Graphics:     6540                           6544
+           TOTAL PSS:   238202            TOTAL RSS:   385172       TOTAL SWAP PSS:      162
+NowPlaying CPU sample (3s):
+  Mem:  7648364K total,  7454208K used,   194156K free,     8464K buffers
+ Swap:  8388604K total,  3713232K used,  4675372K free,  2295088K cached
+800%cpu 138%user   0%nice  89%sys 555%idle   1%iow  14%irq   3%sirq   0%host
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+13718 u0_a748      10 -10  17G 342M 188M S  110   4.5   0:51.21 com.soundcloud.android
+Total frames rendered: 634
+Janky frames: 9 (1.42%)
+Janky frames (legacy): 447 (70.50%)
+50th percentile: 16ms
+90th percentile: 19ms
+95th percentile: 20ms
+99th percentile: 32ms
+Number Missed Vsync: 3
+Number Slow UI thread: 7
+Number Slow issue draw commands: 9
+Number Frame deadline missed: 9
+50th gpu percentile: 11ms
+90th gpu percentile: 13ms
+95th gpu percentile: 14ms
+99th gpu percentile: 14ms
+
+DONE: com.soundcloud.android

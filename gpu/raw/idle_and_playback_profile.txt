@@ -1,0 +1,42 @@
+=== SETTLED IDLE & PLAYBACK: com.streamify.app ===
+--- Home Idle (3s, no touch) ---
+Total frames rendered: 385
+Janky frames: 1 (0.26%)
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+12976 u0_a759       0 -20  15G 250M 181M S  125   3.3   1:08.90 com.streamify.app
+--- Open NowPlaying Paused (wait 3s, then sample 3s) ---
+Total frames rendered: 375
+Janky frames: 3 (0.80%)
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+12976 u0_a759       0 -20  15G 255M 181M S  122   3.4   1:18.65 com.streamify.app
+--- Tap Play (540, 1940) -> Playing (wait 2s, then sample 4s) ---
+Total frames rendered: 503
+Janky frames: 3 (0.60%)
+50th percentile: 14ms
+90th percentile: 17ms
+95th percentile: 20ms
+99th percentile: 22ms
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+12976 u0_a759       0 -20  15G 252M 181M R  128   3.3   1:28.40 com.streamify.app
+--- Pause & Minimize ---
+=== SETTLED IDLE & PLAYBACK: com.soundcloud.android ===
+--- Home Idle (3s, no touch) ---
+Total frames rendered: 383
+Janky frames: 2 (0.52%)
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+13718 u0_a748       0 -20  16G 260M 183M S  129   3.4   1:24.05 com.soundcloud.android
+--- Open NowPlaying Paused (wait 3s, then sample 3s) ---
+Total frames rendered: 386
+Janky frames: 2 (0.52%)
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+13718 u0_a748       0 -20  16G 266M 183M S  121   3.5   1:34.37 com.soundcloud.android
+--- Tap Play (540, 1940) -> Playing (wait 2s, then sample 4s) ---
+Total frames rendered: 496
+Janky frames: 1 (0.20%)
+50th percentile: 17ms
+90th percentile: 18ms
+95th percentile: 19ms
+99th percentile: 20ms
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+13718 u0_a748       0 -20  15G 270M 183M S  127   3.6   1:44.97 com.soundcloud.android
+--- Pause & Minimize ---

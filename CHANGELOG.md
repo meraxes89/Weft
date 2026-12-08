@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+- **Draw-Phase-Only `WeftPhaseScope` & `WeftSnapshotGuard` (`weft-compose`, `WeftPhaseScope.kt`, `ADR-0004`):** Added `WeftAnimatedPhaseSource`, `rememberWeftPhaseSource`, `Modifier.weftPhaseCanvas`, `Modifier.weftPhaseLayer`, and `WeftSnapshotGuard` (`Snapshot.current.readObserver` tripwire) so 120 Hz animations never trigger Compose recomposition. Backed by `WeftSnapshotGuardTest`.
+- **Zero-Collector `WeftSheetMorph` (`weft-compose`, `WeftSheetMorph.kt`):** Added `WeftSheetPhase`, `WeftSheetMorphController`, and `WeftSheetMorphOverlay` (`Modifier.weftLayer` + 1-frame `GraphicsLayer` snapshot proxy). Backed by `WeftSheetMorphTest`.
+- **Sibling-Isolated `0.25x` `WeftBackdrop` (`weft-compose`, `WeftBackdrop.kt`):** Added `WeftBackdropConfig` (`32 px`-quantized `0.25x` scaling), `WeftBackdropGate` (fling velocity hysteresis `> 1200 px/s` freeze / `< 400 px/s` resume), and `WeftGlassSiblingContainer`. Backed by `WeftBackdropGateTest`.
+- **Fling-Aware `WeftTexturePool` (`weft-compose`, `WeftTexturePool.kt`):** Added `WeftTexturePool` (`24 MB` LRU, `<= 360 px` clamping, fling gate) and KMP `decodeHardwareBitmap` (`ImageDecoder.ALLOCATOR_HARDWARE` on Android API 28+, Skia scale on Skiko). Backed by `WeftTexturePoolTest`.
+
+### Changed
+- **Deprecated `rememberWeftAnimatedPhase` (`DeprecationLevel.ERROR`):** Migrated callers to draw/layer-phase `rememberWeftPhaseSource` + `Modifier.weftPhaseCanvas` / `Modifier.weftPhaseLayer`.
+
 ## [0.3.2] - 2026-12-08
 
 ### Added

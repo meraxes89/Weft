@@ -143,12 +143,39 @@ public fun rememberWeftWakeLease(
 }
 
 /**
+ * Returns a draw/layer-phase-only [WeftAnimatedPhaseSource] that parks at 0 Hz when [active]
+ * is false and never triggers Compose recompositions.
+ */
+@Composable
+public fun rememberWeftPhaseSource(
+    tag: String,
+    active: Boolean,
+    durationMs: Int,
+    reverse: Boolean = true,
+    initialPhase: Float = 0f,
+): WeftAnimatedPhaseSource {
+    val source = remember(tag, durationMs, reverse) {
+        WeftAnimatedPhaseSource(
+            tag = tag,
+            durationMs = durationMs,
+            reverse = reverse,
+            initialPhase = initialPhase,
+        )
+    }
+    source.setActiveState(active)
+    return source
+}
+
+/**
  * Zero-recomposition, idle-parked normalized animation phase (`0f..1f`).
  *
- * Read `.floatValue` inside `Modifier.graphicsLayer { ... }` or `Canvas { ... }`
- * (draw/layer phase) so frame ticks never trigger Compose recomposition, and when
- * [active] is false, the lease drops immediately so VSYNC callbacks fall to 0 Hz.
+ * @deprecated Reading `State<Float>` in composition subscribes RecomposeScopes to 120 Hz ticks.
+ * Use [rememberWeftPhaseSource] with `Modifier.weftPhaseCanvas` or `Modifier.weftPhaseLayer`.
  */
+@Deprecated(
+    message = "Use rememberWeftPhaseSource + Modifier.weftPhaseCanvas / Modifier.weftPhaseLayer instead.",
+    level = DeprecationLevel.ERROR,
+)
 @Composable
 public fun rememberWeftAnimatedPhase(
     tag: String,
