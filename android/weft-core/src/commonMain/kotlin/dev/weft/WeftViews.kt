@@ -1,26 +1,26 @@
 package dev.weft
 
-public expect class WeftFloatView {
-    public fun get(index: Int): Float
-    public fun put(index: Int, value: Float): WeftFloatView
+public expect abstract class WeftFloatView {
+    public abstract fun get(index: Int): Float
+    public abstract fun put(index: Int, value: Float): WeftFloatView
     public fun capacity(): Int
 }
 
-public expect class WeftIntView {
-    public fun get(index: Int): Int
-    public fun put(index: Int, value: Int): WeftIntView
+public expect abstract class WeftIntView {
+    public abstract fun get(index: Int): Int
+    public abstract fun put(index: Int, value: Int): WeftIntView
     public fun capacity(): Int
 }
 
-public expect class WeftByteView {
-    public fun get(index: Int): Byte
-    public fun put(index: Int, value: Byte): WeftByteView
-    public fun getInt(index: Int): Int
-    public fun putInt(index: Int, value: Int): WeftByteView
-    public fun getLong(index: Int): Long
-    public fun putLong(index: Int, value: Long): WeftByteView
-    public fun getFloat(index: Int): Float
-    public fun putFloat(index: Int, value: Float): WeftByteView
+public expect abstract class WeftByteView {
+    public abstract fun get(index: Int): Byte
+    public abstract fun put(index: Int, value: Byte): WeftByteView
+    public abstract fun getInt(index: Int): Int
+    public abstract fun putInt(index: Int, value: Int): WeftByteView
+    public abstract fun getLong(index: Int): Long
+    public abstract fun putLong(index: Int, value: Long): WeftByteView
+    public abstract fun getFloat(index: Int): Float
+    public abstract fun putFloat(index: Int, value: Float): WeftByteView
     public fun capacity(): Int
 }
 

@@ -13,9 +13,9 @@ public actual class WeftSlotChannel actual constructor(
         require(maxReaders in 1..MAX_READERS) { "maxReaders must be in 1..$MAX_READERS" }
     }
 
-    private val byteViews = Array(SLOT_COUNT) { WeftByteView(ByteArray(slotBytes)) }
-    private val intViews = Array(SLOT_COUNT) { WeftIntView(byteViews[it]) }
-    private val floatViews = Array(SLOT_COUNT) { WeftFloatView(byteViews[it]) }
+    private val byteViews = Array(SLOT_COUNT) { createWeftByteView(ByteArray(slotBytes)) }
+    private val intViews = Array(SLOT_COUNT) { createWeftIntView(byteViews[it]) }
+    private val floatViews = Array(SLOT_COUNT) { createWeftFloatView(byteViews[it]) }
     private val prodTs = LongArray(SLOT_COUNT)
     private val pins = IntArray(MAX_READERS) { -1 }
     private val readerActive = BooleanArray(MAX_READERS)
