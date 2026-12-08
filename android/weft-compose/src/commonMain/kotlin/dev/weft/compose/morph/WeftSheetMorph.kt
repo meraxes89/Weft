@@ -302,9 +302,14 @@ private fun WeftMorphProxyScene(
                 alpha = if (progress <= 0.001f) 0f else 1f
             },
     ) {
-        val sample = reader.readLatest()
-        val progress = if (sample != null && sample.floats.capacity() > 0) {
-            sample.floats.get(0).coerceIn(0f, 1f)
+        val slot = reader.claimNext(-1)
+        val progress = if (slot >= 0) {
+            try {
+                val floats = reader.floatView(slot)
+                if (floats.capacity() > 0) floats.get(0).coerceIn(0f, 1f) else 0f
+            } finally {
+                reader.releaseSlot(slot)
+            }
         } else {
             0f
         }

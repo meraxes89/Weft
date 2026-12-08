@@ -32,7 +32,7 @@ internal object TriadNative {
         private set
 
     init {
-        if (!WeftConfig.deferBootInit) {
+        if (!WeftConfig.deferBootInit || !System.getenv("WEFT_NATIVE_LIB").isNullOrBlank()) {
             loadIfNeeded()
         } else {
             WeftBootGate.onPostFrame1 { loadIfNeeded() }

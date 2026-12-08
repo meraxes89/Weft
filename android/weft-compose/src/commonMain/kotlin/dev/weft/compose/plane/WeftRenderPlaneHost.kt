@@ -58,13 +58,15 @@ public class WeftRenderPlaneState(
     }
 
     public companion object {
+        private val ambientBackdropConfig = WeftBackdropConfig()
+
         /**
          * Computes 32 px-aligned 0.25x offscreen dimensions for [viewportWidth] x [viewportHeight].
          */
         public fun quantizedAmbientSize(viewportWidth: Int, viewportHeight: Int): IntSize {
             if (viewportWidth <= 0 || viewportHeight <= 0) return IntSize(32, 32)
-            val w = WeftBackdropConfig.quantize32(max(32, (viewportWidth * 0.25f).roundToInt()))
-            val h = WeftBackdropConfig.quantize32(max(32, (viewportHeight * 0.25f).roundToInt()))
+            val w = ambientBackdropConfig.quantizedDimensionPx(viewportWidth)
+            val h = ambientBackdropConfig.quantizedDimensionPx(viewportHeight)
             return IntSize(w, h)
         }
     }

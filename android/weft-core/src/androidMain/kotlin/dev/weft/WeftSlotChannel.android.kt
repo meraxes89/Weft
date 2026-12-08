@@ -113,7 +113,7 @@ class WeftHazardFanout(val payloadBytes: Int) : AutoCloseable {
     private val floatViews: Array<FloatBuffer>
 
     init {
-        require(TriadNative.isLoaded) { "WeftHazardFanout requires native libweft_core.so" }
+        require(TriadNative.loadIfNeeded()) { "WeftHazardFanout requires native libweft_core.so" }
         handle = TriadNative.hpFanoutCreate(payloadBytes)
         require(handle != 0L) { "Failed to allocate WeftHazardFanout($payloadBytes)" }
         useCritical = Build.VERSION.SDK_INT >= 34
