@@ -9,6 +9,11 @@
     *;
 }
 
+# Keep CriticalNativeBridge and all @CriticalNative methods registered via RegisterNatives in JNI_OnLoad
+-keep class dev.weft.CriticalNativeBridge {
+    *;
+}
+
 # Keep atomic fields on Weft and Steward
 -keepclassmembers class dev.weft.Weft {
     private volatile int wWork;

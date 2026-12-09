@@ -200,3 +200,7 @@ weft-website/node_modules/
 
 # Modular C11 kernel build output
 core/c/build/
+
+# Ad-hoc profiling/screenshot dumps dropped at repo root
+/com.maxrave.*
+/com.streamify.app_*.png

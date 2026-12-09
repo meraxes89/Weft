@@ -20,4 +20,21 @@ internal actual class WeftAtomicInt actual constructor(initialValue: Int) {
         return true
     }
     actual fun incrementAndGet(): Int = ++value
+    actual fun addAndGet(delta: Int): Int {
+        value += delta
+        return value
+    }
+}
+
+internal actual class WeftAtomicLong actual constructor(initialValue: Long) {
+    private var value: Long = initialValue
+    actual fun get(): Long = value
+    actual fun set(newValue: Long) {
+        value = newValue
+    }
+    actual fun incrementAndGet(): Long = ++value
+    actual fun addAndGet(delta: Long): Long {
+        value += delta
+        return value
+    }
 }

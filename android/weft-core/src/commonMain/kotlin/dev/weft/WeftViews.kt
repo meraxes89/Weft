@@ -44,6 +44,14 @@ internal expect class WeftAtomicInt(initialValue: Int) {
     fun set(newValue: Int)
     fun compareAndSet(expect: Int, update: Int): Boolean
     fun incrementAndGet(): Int
+    fun addAndGet(delta: Int): Int
+}
+
+internal expect class WeftAtomicLong(initialValue: Long) {
+    fun get(): Long
+    fun set(newValue: Long)
+    fun incrementAndGet(): Long
+    fun addAndGet(delta: Long): Long
 }
 
 internal expect fun weftDefaultMainPoster(): (WeftWakeCallback) -> Unit

@@ -23,6 +23,7 @@
 
 package dev.weft
 
+import dev.weft.boot.WeftBootGate
 import java.nio.ByteBuffer
 
 internal object TriadNative {
@@ -31,7 +32,16 @@ internal object TriadNative {
         private set
 
     init {
-        isLoaded = try {
+        if (!WeftConfig.deferBootInit || !System.getenv("WEFT_NATIVE_LIB").isNullOrBlank()) {
+            loadIfNeeded()
+        } else {
+            WeftBootGate.onPostFrame1 { loadIfNeeded() }
+        }
+    }
+
+    internal fun loadIfNeeded(): Boolean {
+        if (isLoaded) return true
+        val loaded = try {
             val envPath = System.getenv("WEFT_NATIVE_LIB")
             if (!envPath.isNullOrBlank()) {
                 System.load(envPath)
@@ -42,6 +52,8 @@ internal object TriadNative {
         } catch (_: Throwable) {
             false
         }
+        isLoaded = loaded
+        return loaded
     }
 
     internal fun ensureLoaded(path: String): Boolean {

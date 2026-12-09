@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Sample-app boot-gate drive (`sample-app`, `MainActivity.kt`, `LmkReattachTest.kt`):** `WeftSampleScreen` now advances `WeftBootGate.markFirstFrameDrawn()` after its first frame and only then constructs the `Steward` ViewModel (which resolves its native handle once at construction), and `LmkReattachTest` advances the gate in `@Before` for both the stage and fresh verify processes. Restores the C11-native backend in the sample/emulator tests under the 0.5.0 `deferBootInit=true` default, which previously left the deferred `TriadNative` load with no driver and pinned the JVM fallback.
+
+## [0.6.0] - 2026-12-09
+
+### Added
+- **Warm Sheet Slot & Collector Gate (`weft-compose`, `WeftWarmSheetSlot.kt`):** Added `WeftWarmSheetSlot`, `WeftWarmSheetState`, and `LocalWeftCollectorActive` so heavy expanded sheets remain unmounted during `Frame0`, mount once post-boot (`WeftBootStage.Warmed`), and park collectors + skip placement/draw when collapsed (`0` cold compositions and `0` FBO allocs on expand/collapse). Backed by `WeftWarmSheetStateTest`.
+- **Single-Node Card Draw Primitive (`weft-compose`, `WeftDirectCardNode.kt`):** Added `Modifier.weftDirectCard` (`DrawModifierNode`) and `WeftTextPrewarmCache` to draw rounded card surfaces, scrims, and pre-measured `TextLayoutResult`s in 1 node without UI-thread text shaping during flings.
+- **Wake Lease Diagnostics (`weft-compose`, `WeftWakeAuthority.kt`):** Added `WeftWakeAuthority.activeLeaseSnapshot()` to pinpoint paused-idle frame leaks (`"[]"` when parked). Backed by `WeftWakeAuthoritySnapshotTest`.
+- **Runtime Kill Switches (`weft-core`, `WeftConfig.kt`):** Added `enableWarmSheetSlot`, `enableDirectCardNode`, and `enableLeaseTripwire`.
+
+## [0.5.0] - 2026-12-09
+
+### Added
+- **Cold-Start `WeftBootGate` & Runtime `WeftConfig` (`weft-core`, `WeftBootGate.kt`, `WeftConfig.kt`, `ADR-0005`):** Added `WeftBootStage` (`Frame0 -> PostFrame1 -> Warmed`) and `WeftConfig` runtime kill switches (`deferBootInit`, `enableSheetMorphProxy`, `multiRatePlaybackPlanes`, `enableScrollPipeline`), deferred `TriadNative` `System.loadLibrary("weft_core")` past Frame 1, gated `WeftShaderWarmupEffect` on `WeftBootStage.Warmed`, and added `weft-compose/src/androidMain/baseline-prof.txt`. Backed by `WeftBootGateTest`.
+- **5-State `WeftSheetMorphHost` & `WeftMorphAnchors` (`weft-compose`, `WeftSheetMorph.kt`):** Added `WeftMorphState` (`Collapsed -> Expanding -> ExpandedShell -> Hydrated -> Collapsing`), `FloatArray(16)` `WeftMorphAnchors`, and `WeftSheetMorphHost` keeping heavy expanded subtrees unmounted during morphs and hydrating deferred content 1 frame after settle. Backed by `WeftMorphAnchorsTest`.
+- **Multi-Rate `WeftRenderPlaneHost` (`weft-compose`, `WeftRenderPlaneHost.kt`):** Added 3-plane coordinator splitting `0.25x` (`32 px`-quantized) `24-30 Hz` `AmbientPlane`, `1.0x` `0 Hz` cached `StaticChromePlane`, and `1.0x` `120 Hz` direct-canvas `MotionPlane`. Backed by `WeftRenderPlaneHostTest`.
+- **Zero-Recomposition Scroll Pipeline (`weft-compose`, `WeftScrollPipeline.kt`):** Added `WeftScrollVelocityBus`, `Modifier.weftTrackScroll`, `Modifier.weftScrollShed`, and `WeftLazyPrefetchHost` lookahead helpers. Backed by `WeftScrollVelocityBusTest`.
+
+## [0.4.0] - 2026-12-08
+
+### Added
+- **Draw-Phase-Only `WeftPhaseScope` & `WeftSnapshotGuard` (`weft-compose`, `WeftPhaseScope.kt`, `ADR-0004`):** Added `WeftAnimatedPhaseSource`, `rememberWeftPhaseSource`, `Modifier.weftPhaseCanvas`, `Modifier.weftPhaseLayer`, and `WeftSnapshotGuard` (`Snapshot.current.readObserver` tripwire) so 120 Hz animations never trigger Compose recomposition. Backed by `WeftSnapshotGuardTest`.
+- **Zero-Collector `WeftSheetMorph` (`weft-compose`, `WeftSheetMorph.kt`):** Added `WeftSheetPhase`, `WeftSheetMorphController`, and `WeftSheetMorphOverlay` (`Modifier.weftLayer` + 1-frame `GraphicsLayer` snapshot proxy). Backed by `WeftSheetMorphTest`.
+- **Sibling-Isolated `0.25x` `WeftBackdrop` (`weft-compose`, `WeftBackdrop.kt`):** Added `WeftBackdropConfig` (`32 px`-quantized `0.25x` scaling), `WeftBackdropGate` (fling velocity hysteresis `> 1200 px/s` freeze / `< 400 px/s` resume), and `WeftGlassSiblingContainer`. Backed by `WeftBackdropGateTest`.
+- **Fling-Aware `WeftTexturePool` (`weft-compose`, `WeftTexturePool.kt`):** Added `WeftTexturePool` (`24 MB` LRU, `<= 360 px` clamping, fling gate) and KMP `decodeHardwareBitmap` (`ImageDecoder.ALLOCATOR_HARDWARE` on Android API 28+, Skia scale on Skiko). Backed by `WeftTexturePoolTest`.
+
+### Changed
+- **Deprecated `rememberWeftAnimatedPhase` (`DeprecationLevel.ERROR`):** Migrated callers to draw/layer-phase `rememberWeftPhaseSource` + `Modifier.weftPhaseCanvas` / `Modifier.weftPhaseLayer`.
+
+## [0.3.2] - 2026-12-08
+
+### Added
+- **Global KMP Idle-Park Authority (`weft-compose`, `WeftWakeAuthority.kt`):** Added `WeftWakeAuthority`, `WeftWakeLease`, `rememberWeftWakeLease`, and zero-recomposition `rememberWeftAnimatedPhase` backed by `WeftFrameScheduler` (`Choreographer` on Android, `SkikoFrameScheduler` on iOS/Desktop/WASM) so paused/idle animations drop to 0 VSYNC callbacks. Backed by `WeftWakeAuthorityTest`.
+- **Idempotent Shader Pre-Warm (`weft-compose`, `WeftShaderWarmup.kt`):** Added `WeftShaderWarmup` and `WeftShaderWarmupEffect` to pre-compile AGSL/SkSL specs post-first-frame before user scroll.
+- **Process-Wide KMP Telemetry (`weft-core`, `WeftTelemetry.kt`):** Added `WeftTelemetry` / `WeftTelemetrySnapshot` with cross-platform `WeftAtomicLong` / `WeftAtomicInt` counters (`activeWakeLeases`, `totalFramesDrawn`, `idleParkedWindows`, `backdropReRecords`, `backdropSkippedByGate`, `shaderWarmupsCompleted`), wired into `WeftWakeAuthority`, `WeftFrameHub`, and `WeftClaimGate`.
+
+### Changed
+- **Faster Release Pipeline (`.github/workflows/release.yml`):** Added NDK/CMake/`~/.konan` caching (`actions/cache@v4`), removed redundant `needs: [android]` serialization on `publish-release`, enabled `--parallel --build-cache`, and scoped release AAR builds to `:weft-core` and `:weft-compose`.
+
+## [0.3.1] - 2026-12-08
+
+### Fixed
+- **First-word sweep bounds, lifted-word clip orientation & soft wipe feathering (`weft-compose`, `WeftTextSweepNodes.kt`):** Extracted `WeftSweepDrawKernel` shared by `WeftTextSweepNode` and `WeftTextSweepStandaloneNode`; fixed Step A per-line swept bounds to expand `[spanLeft[i], frontier]` (LTR) / `[frontier, spanRight[i]]` (RTL) so word `0` on every visual line stays painted in `sungColor`; fixed the inverted `unsungColor` / `sungColor` `clipRect`s in Step D for both LTR and RTL lifted words; added `WeftTextSweepStyle.featherWidthPx` (default `14f`) with a pre-allocated 5-step soft wipe across the moving frontier (`0 B/frame`), backed by `WeftTextSweepNodeTest`.
+- **R8 `@CriticalNative` JNI keep rule (`weft-core`, `consumer-rules.pro`):** Added `-keep class dev.weft.CriticalNativeBridge { *; }` so downstream R8 builds never strip uncalled `@CriticalNative` methods registered atomically by `JNI_OnLoad` `RegisterNatives`.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
