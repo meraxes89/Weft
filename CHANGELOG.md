@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Sample-app boot-gate drive (`sample-app`, `MainActivity.kt`, `LmkReattachTest.kt`):** `WeftSampleScreen` now advances `WeftBootGate.markFirstFrameDrawn()` after its first frame and only then constructs the `Steward` ViewModel (which resolves its native handle once at construction), and `LmkReattachTest` advances the gate in `@Before` for both the stage and fresh verify processes. Restores the C11-native backend in the sample/emulator tests under the 0.5.0 `deferBootInit=true` default, which previously left the deferred `TriadNative` load with no driver and pinned the JVM fallback.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

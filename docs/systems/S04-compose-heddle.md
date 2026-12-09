@@ -35,7 +35,7 @@ KMP Compose Multiplatform draw-phase integration (`android/weft-compose/src/comm
 - `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/threshold/WeftThresholdTest.kt`
 - `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/text/WeftTextSweepMathTest.kt`
 - `android/weft-compose/src/androidUnitTest/kotlin/dev/weft/compose/text/WeftTextSweepNodeTest.kt`
-- `android/sample-app/src/main/kotlin/dev/weft/sample/MainActivity.kt`
+- `android/sample-app/src/main/kotlin/dev/weft/sample/MainActivity.kt` (drives `WeftBootGate.markFirstFrameDrawn()` after frame 1, before constructing its `Steward` — the reference consumer pattern for the ADR-0005 deferred native load)
 - `android/sample-app/src/test/kotlin/dev/weft/sample/SampleFrameAllocTest.kt`
 - `android/sample-app/src/androidTest/kotlin/dev/weft/sample/SampleAppEndToEndTest.kt`
 - `android/sample-app/src/androidTest/kotlin/dev/weft/sample/LmkReattachTest.kt`

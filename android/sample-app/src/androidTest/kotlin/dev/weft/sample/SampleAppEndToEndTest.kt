@@ -23,6 +23,22 @@ class SampleAppEndToEndTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeByFrame()
 
+        // The sample drives WeftBootGate to PostFrame1 after its first frame
+        // (ADR-0005) and only then constructs its Steward, so under the manual
+        // clock the backend label flips to C11 Native a few frames in.
+        val bootDeadline = System.currentTimeMillis() + 10_000L
+        while (System.currentTimeMillis() < bootDeadline) {
+            composeRule.mainClock.advanceTimeByFrame()
+            val text = try {
+                composeRule.onNodeWithTag("backend_label").fetchSemanticsNode()
+                    .config.getOrElse(SemanticsProperties.Text) { emptyList() }
+                    .joinToString("") { it.text }
+            } catch (_: AssertionError) {
+                ""
+            }
+            if (text.contains("C11 Native (libweft_core.so)")) break
+        }
+
         composeRule.onNodeWithTag("backend_label")
             .assertIsDisplayed()
             .assertTextContains("C11 Native (libweft_core.so)", substring = true)

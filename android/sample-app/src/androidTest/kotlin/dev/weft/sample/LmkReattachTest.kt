@@ -36,6 +36,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.weft.Steward
+import dev.weft.boot.WeftBootGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -44,6 +45,15 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LmkReattachTest {
+
+    @org.junit.Before
+    fun advanceBootGate() {
+        // ADR-0005: native load is deferred to PostFrame1 and Steward resolves
+        // its handle once at construction, so advance the gate exactly as the
+        // app does after its first frame — in the stage process and again in
+        // the fresh verify process (gate state does not survive am kill).
+        WeftBootGate.markFirstFrameDrawn()
+    }
 
     private val prefs by lazy {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

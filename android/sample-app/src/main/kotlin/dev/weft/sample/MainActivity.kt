@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.weft.Steward
+import dev.weft.boot.WeftBootGate
 import dev.weft.compose.ReattachPolicy
 import dev.weft.compose.WeftHeddle
 import dev.weft.compose.rememberWeftHeddle
@@ -63,9 +64,21 @@ private enum class VisualMode(val label: String) {
 }
 
 @Composable
-fun WeftSampleScreen(
-    steward: Steward = viewModel()
-) {
+fun WeftSampleScreen() {
+    // ADR-0005 boot gate: advance Frame0 -> PostFrame1 after the first frame
+    // is drawn, which fires TriadNative's deferred System.loadLibrary. This
+    // must happen BEFORE the Steward is constructed, because Steward resolves
+    // its native handle once at construction; a pre-gate Steward would pin
+    // the JVM fallback for the life of the screen.
+    var booted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        WeftBootGate.markFirstFrameDrawn()
+        booted = true
+    }
+    if (!booted) return
+
+    val steward: Steward = viewModel()
     val heddle: WeftHeddle = rememberWeftHeddle(
         capacity = 512,
         policy = ReattachPolicy.REVOKE_AND_RENEW,
