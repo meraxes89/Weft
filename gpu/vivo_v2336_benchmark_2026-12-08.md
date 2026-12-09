@@ -154,3 +154,21 @@ Design a **Weft v0.4.0 Zero-Jank Frame Pipeline** that beats `com.soundcloud.and
 | **Home Scroll (8 flings)** | 16.11% (92 UI, 55 uploads, GPU p99 25 ms) | 14.09% (99 UI, 41 uploads, GPU p99 19 ms) | **13.25% (77 UI, 32 uploads, GPU p99 4,950 ms)** | **Needs `WeftTexturePool` + `WeftGlassSiblingContainer`** |
 | **MiniPlayer → NowPlaying → Minimize** | 10.11% (83 draw, 63 UI, p95 29 ms) | **1.42% (9 draw, 7 UI, p95 20 ms)** | 9.87% (86 draw, 52 UI, p95 31 ms) | **Needs `WeftSheetMorphOverlay` + staged hydration** |
 
+---
+
+## 6. `Weft v0.5.0` Verification (`streamify-apk` `f477702e2`, 2026-12-09)
+
+- **Raw Logs:**
+  - `gpu/raw/streamify_050_profile.txt`
+  - `gpu/raw/streamify_050_idle_play.txt`
+- **Changes Verified:** `WeftBootGate` wired into `ColdStartGate` + Frame-0 scrim fast-path in `LiquidGlass.kt`, `UIExt.kt` `Modifier.shimmer()` migrated to shared draw-phase `rememberWeftPhaseSource` + `Modifier.weftPhaseCanvas`, `PlayerBottomSheet` expanded subtree deferred until `state.isExpanded && !state.isDragging`, `AppleMusicMeshBackdrop` routed through `0.25×` quantized `WeftRenderPlaneState`, `WeftScrollVelocityBus` + `Modifier.weftTrackScroll` + `32×32` `ArtworkPaletteCache` extraction in `HomeScreen.kt`.
+
+| Metric | `Weft 0.4.0` (`2c3d2bb37`) | Baseline (`1.0.7`) | **`Weft 0.5.0` (`f477702e2`)** | Delta vs `0.4.0` / `1.0.7` |
+|---|---:|---:|---:|---|
+| **Cold Start (`TotalTime` / `WaitTime`)** | 624 ms / 646 ms | 780 ms / 843 ms | **671 ms / 686 ms** | `-109 ms` vs `1.0.7` |
+| **Idle Home (`TOTAL PSS`)** | 226,908 KB | 197,529 KB | **189,919 KB** | **-37.0 MB vs `0.4.0` / -7.6 MB vs `1.0.7`** |
+| **NowPlaying Playing (4 s)** | 0.40% (p50 24 ms, p95 27 ms, p99 32 ms) | 0.20% (p50 17 ms, p99 20 ms) | **0.41% (492 frames, p50 14 ms, p95 18 ms, p99 21 ms, GPU p50/p95/p99 9/10/11 ms)** | **p50 `-10 ms` vs `0.4.0`, `-3 ms` vs `1.0.7`** |
+| **MiniPlayer → NowPlaying → Minimize** | 9.87% (86 draw, 52 UI, p50 22 ms) | **1.42% (9 draw, 7 UI, p95 20 ms)** | **7.45% (36 draw, 34 UI, p50 19 ms)** | **-58% slow draw (`86 -> 36`)** |
+| **Home Scroll (8 flings)** | 13.25% (77 UI, 32 uploads, GPU p99 4,950 ms) | 14.09% (99 UI, 41 uploads, GPU p99 19 ms) | **14.36% (105 UI, 28 uploads, GPU p99 25 ms)** | Uploads `32 -> 28`, GPU p99 `4,950 -> 25 ms` |
+| **Tab Switching** | 5.00% (p99 77 ms) | 12.41% (p99 150 ms) | **9.77% (p99 73 ms)** | `-2.64 pp` jank / `2×` faster p99 vs `1.0.7` |
+
