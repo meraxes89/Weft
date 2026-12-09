@@ -114,6 +114,25 @@ public class WeftWakeAuthority internal constructor(
         }
     }
 
+    /**
+     * Diagnostic snapshot of all currently active [WeftWakeLease] tags.
+     * Intended for idle-park assertions and tripwire logging — not called on the 120 Hz hot path.
+     */
+    public fun activeLeaseSnapshot(): String {
+        val currentHead = head ?: return "[]"
+        val sb = StringBuilder("[")
+        var cursor: WeftWakeLease? = currentHead
+        var first = true
+        while (cursor != null) {
+            if (!first) sb.append(", ")
+            sb.append(cursor.tag)
+            first = false
+            cursor = cursor.nextLease
+        }
+        sb.append("]")
+        return sb.toString()
+    }
+
     public companion object {
         /** Process-wide KMP wake authority bound to the platform frame scheduler. */
         public val Global: WeftWakeAuthority by lazy {

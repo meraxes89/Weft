@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+### Added
+- **Warm Sheet Slot & Collector Gate (`weft-compose`, `WeftWarmSheetSlot.kt`):** Added `WeftWarmSheetSlot`, `WeftWarmSheetState`, and `LocalWeftCollectorActive` so heavy expanded sheets remain unmounted during `Frame0`, mount once post-boot (`WeftBootStage.Warmed`), and park collectors + skip placement/draw when collapsed (`0` cold compositions and `0` FBO allocs on expand/collapse). Backed by `WeftWarmSheetStateTest`.
+- **Single-Node Card Draw Primitive (`weft-compose`, `WeftDirectCardNode.kt`):** Added `Modifier.weftDirectCard` (`DrawModifierNode`) and `WeftTextPrewarmCache` to draw rounded card surfaces, scrims, and pre-measured `TextLayoutResult`s in 1 node without UI-thread text shaping during flings.
+- **Wake Lease Diagnostics (`weft-compose`, `WeftWakeAuthority.kt`):** Added `WeftWakeAuthority.activeLeaseSnapshot()` to pinpoint paused-idle frame leaks (`"[]"` when parked). Backed by `WeftWakeAuthoritySnapshotTest`.
+- **Runtime Kill Switches (`weft-core`, `WeftConfig.kt`):** Added `enableWarmSheetSlot`, `enableDirectCardNode`, and `enableLeaseTripwire`.
+
 ## [0.5.0] - 2026-12-09
 
 ### Added

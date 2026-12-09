@@ -130,3 +130,8 @@ One screen-scoped quantized `RenderEffect` pool shared across a `LazyColumn`: ra
 - **5-State `WeftSheetMorphHost` & `WeftMorphAnchors`:** `FloatArray(16)` bounds table and 4-primitive proxy (`Collapsed -> Expanding -> ExpandedShell -> Hydrated -> Collapsing`) deferring heavy subtrees 1 frame past settle.
 - **Multi-Rate `WeftRenderPlaneHost`:** `0.25x` (`32 px`-aligned) `24-30 Hz` `AmbientPlane`, `0 Hz` cached `StaticChromePlane`, and `120 Hz` direct-canvas `MotionPlane`.
 - **Zero-Recomposition Scroll Pipeline:** `WeftScrollVelocityBus`, `Modifier.weftTrackScroll`, `Modifier.weftScrollShed`, and `WeftLazyPrefetchHost` lookahead ranges.
+
+## `v0.6.0` Warm Sheet, Direct Card & Lease Diagnostics
+- **`WeftWarmSheetSlot` & `LocalWeftCollectorActive`:** Unmounted at `Frame0`, mounted once at `WeftBootStage.Warmed`, and parked with skipped layout placement/draw + `LocalWeftCollectorActive = false` when collapsed.
+- **`Modifier.weftDirectCard` & `WeftTextPrewarmCache`:** Single `DrawModifierNode` + bounded `TextLayoutResult` cache eliminating nested `LayoutNode`s and UI-thread text shaping during scroll.
+- **`WeftWakeAuthority.activeLeaseSnapshot()`:** O(N) diagnostic snapshot of active `WeftWakeLease` tags for idle-park verification (`enableLeaseTripwire`).

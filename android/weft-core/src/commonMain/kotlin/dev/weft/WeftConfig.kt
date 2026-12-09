@@ -25,4 +25,16 @@ public object WeftConfig {
     /** Enable draw-phase scroll velocity tracking, scroll-shed LOD, and fling-gated texture uploads. */
     @Volatile
     public var enableScrollPipeline: Boolean = true
+
+    /** Keep NowPlaying warm post-boot with parked collectors instead of cold-mounting on expand settle. */
+    @Volatile
+    public var enableWarmSheetSlot: Boolean = true
+
+    /** Use single-node WeftDirectCardNode with pre-measured TextLayoutResult for shelf cards. */
+    @Volatile
+    public var enableDirectCardNode: Boolean = true
+
+    /** Enable WeftWakeAuthority.activeLeaseSnapshot() diagnostics for paused idle leak detection. */
+    @Volatile
+    public var enableLeaseTripwire: Boolean = true
 }

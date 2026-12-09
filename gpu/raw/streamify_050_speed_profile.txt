@@ -1,0 +1,67 @@
+========================================
+SPEED-PROFILE BENCHMARK: com.streamify.app (Weft 0.5.0)
+========================================
+--- 1. COLD START (3 runs under speed-profile) ---
+TotalTime: 532
+WaitTime: 554
+TotalTime: 476
+WaitTime: 508
+TotalTime: 513
+WaitTime: 520
+
+--- 2. HOME SCROLL GFXINFO (5 down + 3 up flings) ---
+Total frames rendered: 626
+Janky frames: 6 (0.96%)
+Janky frames (legacy): 543 (86.74%)
+50th percentile: 25ms
+90th percentile: 30ms
+95th percentile: 32ms
+99th percentile: 53ms
+Number Missed Vsync: 0
+Number High input latency: 731
+Number Slow UI thread: 6
+Number Slow bitmap uploads: 2
+Number Slow issue draw commands: 6
+Number Frame deadline missed: 6
+Number Frame deadline missed (legacy): 466
+50th gpu percentile: 12ms
+90th gpu percentile: 15ms
+95th gpu percentile: 17ms
+99th gpu percentile: 22ms
+
+--- 3. MINIPLAYER -> FULLSCREEN NOWPLAYING -> MINIMIZE ---
+Total frames rendered: 205
+Janky frames: 11 (5.37%)
+Janky frames (legacy): 173 (84.39%)
+50th percentile: 23ms
+90th percentile: 42ms
+95th percentile: 48ms
+99th percentile: 150ms
+Number Missed Vsync: 4
+Number Slow UI thread: 6
+Number Slow issue draw commands: 11
+Number Frame deadline missed: 11
+Number Frame deadline missed (legacy): 150
+50th gpu percentile: 15ms
+90th gpu percentile: 21ms
+95th gpu percentile: 4950ms
+99th gpu percentile: 4950ms
+
+--- 4. NOWPLAYING PLAYING (4s) + FRAMESTATS HEADER ---
+--- Pause & Minimize ---
+
+--- 4. NOWPLAYING PLAYING (4s) + FRAMESTATS DECOMPOSITION ---
+Total frames rendered: 249
+Janky frames: 1 (0.40%)
+Janky frames (legacy): 249 (100.00%)
+50th percentile: 26ms
+90th percentile: 28ms
+95th percentile: 28ms
+99th percentile: 29ms
+50th gpu percentile: 16ms
+90th gpu percentile: 16ms
+95th gpu percentile: 16ms
+99th gpu percentile: 18ms
+frames: 120
+p50 (ui sync draw gpu tot frameInterval): 2.07 1.30 7.78 15.36 26.52 16.67
+p95 (ui sync draw gpu tot frameInterval): 2.23 1.64 9.08 15.47 28.41 16.67
